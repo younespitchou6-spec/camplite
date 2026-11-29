@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 void main() {
   runApp(const CampliteApp());
@@ -26,6 +27,7 @@ class CampliteApp extends StatelessWidget {
   }
 }
 
+// بيانات المنشورات
 class CampPost {
   final String user;
   final String location;
@@ -48,6 +50,147 @@ class CampPost {
   }) : comments = comments ?? [];
 }
 
+// بيانات الوجهات السياحية
+class Destination {
+  final String name;
+  final String wilaya;
+  final String description;
+  final String category;
+
+  const Destination({
+    required this.name,
+    required this.wilaya,
+    required this.description,
+    required this.category,
+  });
+}
+
+// قاعدة بيانات أولية للأماكن الجزائرية
+const List<Destination> destinations = [
+  // الغابات
+  Destination(
+    name: 'غابات القالة',
+    wilaya: 'الطارف',
+    description: 'منطقة طبيعية تضم غابات وبحيرات جميلة.',
+    category: 'الغابات',
+  ),
+  Destination(
+    name: 'غابة الشريعة',
+    wilaya: 'البليدة',
+    description: 'منطقة جبلية تتميز بالغابات والمناظر الطبيعية.',
+    category: 'الغابات',
+  ),
+  Destination(
+    name: 'غابة قوراية',
+    wilaya: 'بجاية',
+    description: 'منطقة طبيعية جبلية تطل على البحر.',
+    category: 'الغابات',
+  ),
+  Destination(
+    name: 'غابة ثنية الحد',
+    wilaya: 'تيسمسيلت',
+    description: 'غابات الأرز والمناظر الطبيعية.',
+    category: 'الغابات',
+  ),
+  Destination(
+    name: 'غابات جيجل',
+    wilaya: 'جيجل',
+    description: 'مساحات خضراء وغابات ساحلية.',
+    category: 'الغابات',
+  ),
+
+  // الشواطئ
+  Destination(
+    name: 'شاطئ تيشي',
+    wilaya: 'بجاية',
+    description: 'شاطئ معروف على الساحل الجزائري.',
+    category: 'الشواطئ',
+  ),
+  Destination(
+    name: 'شاطئ زيامة منصورية',
+    wilaya: 'جيجل',
+    description: 'مناظر بحرية جميلة وساحل طبيعي.',
+    category: 'الشواطئ',
+  ),
+  Destination(
+    name: 'شاطئ القالة',
+    wilaya: 'الطارف',
+    description: 'وجهة ساحلية في شرق الجزائر.',
+    category: 'الشواطئ',
+  ),
+  Destination(
+    name: 'شاطئ سيدي فرج',
+    wilaya: 'الجزائر',
+    description: 'منطقة ساحلية معروفة.',
+    category: 'الشواطئ',
+  ),
+  Destination(
+    name: 'شاطئ وهران',
+    wilaya: 'وهران',
+    description: 'اكتشف الشواطئ والمناطق الساحلية في وهران.',
+    category: 'الشواطئ',
+  ),
+
+  // الجبال
+  Destination(
+    name: 'تيكجدة',
+    wilaya: 'البويرة',
+    description: 'وجهة جبلية في سلسلة جبال جرجرة.',
+    category: 'الجبال',
+  ),
+  Destination(
+    name: 'جبال جرجرة',
+    wilaya: 'تيزي وزو',
+    description: 'قمم جبلية ومناظر طبيعية رائعة.',
+    category: 'الجبال',
+  ),
+  Destination(
+    name: 'جبال الأوراس',
+    wilaya: 'باتنة',
+    description: 'سلسلة جبلية مميزة في شرق الجزائر.',
+    category: 'الجبال',
+  ),
+  Destination(
+    name: 'جبل شيليا',
+    wilaya: 'خنشلة',
+    description: 'من أعلى القمم الجبلية في الجزائر.',
+    category: 'الجبال',
+  ),
+  Destination(
+    name: 'جبل الونشريس',
+    wilaya: 'تيسمسيلت',
+    description: 'منطقة جبلية ذات طبيعة جميلة.',
+    category: 'الجبال',
+  ),
+
+  // الأكواخ
+  Destination(
+    name: 'إقامات وأكواخ تيكجدة',
+    wilaya: 'البويرة',
+    description: 'ابحث عن أكواخ وإقامات جبلية قريبة من تيكجدة.',
+    category: 'الأكواخ',
+  ),
+  Destination(
+    name: 'إقامات وأكواخ الشريعة',
+    wilaya: 'البليدة',
+    description: 'ابحث عن أماكن إقامة قريبة من غابات الشريعة.',
+    category: 'الأكواخ',
+  ),
+  Destination(
+    name: 'إقامات وأكواخ جيجل',
+    wilaya: 'جيجل',
+    description: 'ابحث عن إقامات وسط الطبيعة.',
+    category: 'الأكواخ',
+  ),
+  Destination(
+    name: 'إقامات وأكواخ بجاية',
+    wilaya: 'بجاية',
+    description: 'ابحث عن إقامات ريفية وسياحية في بجاية.',
+    category: 'الأكواخ',
+  ),
+];
+
+// الصفحة الرئيسية
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -78,6 +221,8 @@ class _HomePageState extends State<HomePage> {
     ),
   ];
 
+  final Set<String> favorites = {};
+
   String formatDate(DateTime date) {
     final d = date.day.toString().padLeft(2, '0');
     final m = date.month.toString().padLeft(2, '0');
@@ -85,6 +230,19 @@ class _HomePageState extends State<HomePage> {
     final h = date.hour.toString().padLeft(2, '0');
     final min = date.minute.toString().padLeft(2, '0');
     return '$d/$m/$y - $h:$min';
+  }
+
+  void openCategory(String category) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CategoryPage(
+          category: category,
+          favorites: favorites,
+          onFavoriteChanged: () => setState(() {}),
+        ),
+      ),
+    );
   }
 
   @override
@@ -120,7 +278,9 @@ class _HomePageState extends State<HomePage> {
             IconButton(
               onPressed: () {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('لا توجد إشعارات جديدة')),
+                  const SnackBar(
+                    content: Text('لا توجد إشعارات جديدة'),
+                  ),
                 );
               },
               icon: const Icon(Icons.notifications_none),
@@ -165,13 +325,17 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  // الرئيسية
   Widget homePage() {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
           'اكتشف جمال الجزائر 🌲',
-          style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontSize: 25,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         const SizedBox(height: 8),
         const Text(
@@ -190,68 +354,139 @@ class _HomePageState extends State<HomePage> {
               borderSide: BorderSide.none,
             ),
           ),
+          onSubmitted: (value) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => SearchPage(query: value),
+              ),
+            );
+          },
         ),
         const SizedBox(height: 25),
         const Text(
           'استكشف حسب النوع',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         const SizedBox(height: 15),
-        const Row(
+        Row(
           children: [
-            Category(icon: Icons.forest, name: 'الغابات'),
-            Category(icon: Icons.beach_access, name: 'الشواطئ'),
-            Category(icon: Icons.landscape, name: 'الجبال'),
-            Category(icon: Icons.cabin, name: 'الأكواخ'),
+            Category(
+              icon: Icons.forest,
+              name: 'الغابات',
+              onTap: () => openCategory('الغابات'),
+            ),
+            Category(
+              icon: Icons.beach_access,
+              name: 'الشواطئ',
+              onTap: () => openCategory('الشواطئ'),
+            ),
+            Category(
+              icon: Icons.landscape,
+              name: 'الجبال',
+              onTap: () => openCategory('الجبال'),
+            ),
+            Category(
+              icon: Icons.cabin,
+              name: 'الأكواخ',
+              onTap: () => openCategory('الأكواخ'),
+            ),
           ],
         ),
         const SizedBox(height: 25),
         const Text(
           'أماكن تخييم مميزة',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
         ),
-        campCard('مخيم الغابة الخضراء', 'جيجل', '3500 دج'),
-        campCard('مخيم شاطئ البحر', 'بجاية', '4500 دج'),
-        campCard('مخيم الجبال', 'تيزي وزو', '3000 دج'),
+        ...destinations.take(5).map(
+          (place) => destinationCard(place),
+        ),
       ],
     );
   }
 
+  // صفحة الاستكشاف
   Widget explorePage() {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         const Text(
-          'استكشف الجزائر',
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+          'استكشف الجزائر 🇩🇿',
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         const SizedBox(height: 15),
-        const Card(
-          child: Padding(
-            padding: EdgeInsets.all(25),
-            child: Column(
-              children: [
-                Icon(Icons.explore, size: 60, color: green),
-                SizedBox(height: 10),
-                Text('اكتشف أماكن المغامرة والتخييم'),
-                Text('ربط خرائط Google سيكون في مرحلة لاحقة'),
-              ],
+        const Text('اختر نوع الوجهة التي تريد اكتشافها'),
+        const SizedBox(height: 15),
+        ...['الغابات', 'الشواطئ', 'الجبال', 'الأكواخ'].map(
+          (category) => Card(
+            color: Colors.white,
+            child: ListTile(
+              leading: Icon(
+                category == 'الغابات'
+                    ? Icons.forest
+                    : category == 'الشواطئ'
+                        ? Icons.beach_access
+                        : category == 'الجبال'
+                            ? Icons.landscape
+                            : Icons.cabin,
+                color: green,
+                size: 30,
+              ),
+              title: Text(category),
+              trailing: const Icon(Icons.arrow_forward_ios),
+              onTap: () => openCategory(category),
             ),
           ),
         ),
-        campCard('مخيم الغابة الخضراء', 'جيجل', '3500 دج'),
-        campCard('مخيم شاطئ البحر', 'بجاية', '4500 دج'),
+        const SizedBox(height: 15),
+        ...destinations.take(6).map(
+          (place) => destinationCard(place),
+        ),
       ],
     );
   }
 
+  // بطاقة الوجهة
+  Widget destinationCard(Destination place) {
+    return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.only(top: 12),
+      child: ListTile(
+        leading: const CircleAvatar(
+          backgroundColor: Color(0xFFE0EFE5),
+          child: Icon(Icons.place, color: green),
+        ),
+        title: Text(
+          place.name,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text('${place.wilaya} - ${place.category}'),
+        trailing: const Icon(Icons.map_outlined, color: green),
+        onTap: () => openGoogleMaps(place),
+      ),
+    );
+  }
+
+  // المنشورات
   Widget postsPage() {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
         const Text(
           'مجتمع Camplite 🏕️',
-          style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontSize: 23,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         const SizedBox(height: 8),
         const Text(
@@ -263,7 +498,9 @@ class _HomePageState extends State<HomePage> {
           onPressed: () {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('سنضيف اختيار الصور والفيديوهات في المرحلة التالية'),
+                content: Text(
+                  'سنضيف اختيار الصور والفيديوهات في المرحلة التالية',
+                ),
               ),
             );
           },
@@ -363,6 +600,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  // التعليقات
   void openComments(CampPost post) {
     final controller = TextEditingController();
 
@@ -394,12 +632,14 @@ class _HomePageState extends State<HomePage> {
                     Expanded(
                       child: ListView(
                         children: post.comments
-                            .map((comment) => ListTile(
-                                  leading: const CircleAvatar(
-                                    child: Icon(Icons.person),
-                                  ),
-                                  title: Text(comment),
-                                ))
+                            .map(
+                              (comment) => ListTile(
+                                leading: const CircleAvatar(
+                                  child: Icon(Icons.person),
+                                ),
+                                title: Text(comment),
+                              ),
+                            )
                             .toList(),
                       ),
                     ),
@@ -434,23 +674,50 @@ class _HomePageState extends State<HomePage> {
     ).whenComplete(controller.dispose);
   }
 
+  // المفضلة
   Widget favoritesPage() {
-    return const Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.favorite, size: 65, color: green),
-          SizedBox(height: 12),
-          Text(
-            'أماكنك المفضلة',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+    final saved = destinations
+        .where((place) => favorites.contains(place.name))
+        .toList();
+
+    if (saved.isEmpty) {
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.favorite, size: 65, color: green),
+            SizedBox(height: 12),
+            Text(
+              'أماكنك المفضلة',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Text('ستظهر هنا الأماكن التي تحفظها'),
+          ],
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text(
+          'أماكنك المفضلة ❤️',
+          style: TextStyle(
+            fontSize: 23,
+            fontWeight: FontWeight.bold,
           ),
-          Text('ستظهر هنا الأماكن التي تحفظها'),
-        ],
-      ),
+        ),
+        ...saved.map(
+          (place) => destinationCard(place),
+        ),
+      ],
     );
   }
 
+  // الحساب
   Widget accountPage() {
     return Center(
       child: Column(
@@ -464,7 +731,10 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 15),
           const Text(
             'حسابي',
-            style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 10),
           const Text('مرحباً بك في Camplite'),
@@ -477,66 +747,287 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+}
 
-  Widget campCard(String name, String location, String price) {
-    return Card(
-      margin: const EdgeInsets.only(top: 14),
-      color: Colors.white,
-      child: Column(
-        children: [
-          Container(
-            height: 125,
-            width: double.infinity,
-            color: const Color(0xFFE0EFE5),
-            child: const Icon(Icons.forest, size: 65, color: green),
-          ),
-          ListTile(
-            title: Text(
-              name,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            subtitle: Text(location),
-            trailing: Text(
-              price,
+// صفحة القسم
+class CategoryPage extends StatelessWidget {
+  final String category;
+  final Set<String> favorites;
+  final VoidCallback onFavoriteChanged;
+
+  const CategoryPage({
+    super.key,
+    required this.category,
+    required this.favorites,
+    required this.onFavoriteChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final places = destinations
+        .where((place) => place.category == category)
+        .toList();
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: background,
+        appBar: AppBar(
+          title: Text(category),
+          backgroundColor: Colors.white,
+          foregroundColor: green,
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              'اكتشف $category في الجزائر 🇩🇿',
               style: const TextStyle(
-                color: green,
+                fontSize: 21,
                 fontWeight: FontWeight.bold,
               ),
             ),
-          ),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              '${places.length} وجهات للاستكشاف',
+              style: const TextStyle(color: Colors.grey),
+            ),
+            const SizedBox(height: 15),
+            ...places.map(
+              (place) => DestinationCard(
+                place: place,
+                isFavorite: favorites.contains(place.name),
+                onFavorite: () {
+                  if (favorites.contains(place.name)) {
+                    favorites.remove(place.name);
+                  } else {
+                    favorites.add(place.name);
+                  }
+                  onFavoriteChanged();
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
+// بطاقة الوجهة داخل القسم
+class DestinationCard extends StatelessWidget {
+  final Destination place;
+  final bool isFavorite;
+  final VoidCallback onFavorite;
+
+  const DestinationCard({
+    super.key,
+    required this.place,
+    required this.isFavorite,
+    required this.onFavorite,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: Colors.white,
+      margin: const EdgeInsets.only(bottom: 15),
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.place, color: green, size: 28),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    place.name,
+                    style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: onFavorite,
+                  icon: Icon(
+                    isFavorite
+                        ? Icons.favorite
+                        : Icons.favorite_border,
+                    color: isFavorite ? Colors.red : green,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'الولاية: ${place.wilaya}',
+              style: const TextStyle(
+                color: green,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(place.description),
+            const SizedBox(height: 15),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => openGoogleMaps(place),
+                    icon: const Icon(Icons.map_outlined),
+                    label: const Text('عرض الخريطة'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => openGoogleDirections(place),
+                    icon: const Icon(Icons.directions),
+                    label: const Text('الاتجاهات'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// فتح خرائط Google
+Future<void> openGoogleMaps(Destination place) async {
+  final query = '${place.name}, ${place.wilaya}, Algeria';
+
+  final uri = Uri.https(
+    'www.google.com',
+    '/maps/search/',
+    {
+      'api': '1',
+      'query': query,
+    },
+  );
+
+  await openMapUri(uri);
+}
+
+// الحصول على الاتجاهات
+Future<void> openGoogleDirections(Destination place) async {
+  final query = '${place.name}, ${place.wilaya}, Algeria';
+
+  final uri = Uri.https(
+    'www.google.com',
+    '/maps/dir/',
+    {
+      'api': '1',
+      'destination': query,
+    },
+  );
+
+  await openMapUri(uri);
+}
+
+Future<void> openMapUri(Uri uri) async {
+  try {
+    final success = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
+
+    if (!success) {
+      debugPrint('تعذر فتح خرائط Google');
+    }
+  } catch (e) {
+    debugPrint('خطأ في فتح الخرائط: $e');
+  }
+}
+
+// البحث عن وجهة
+class SearchPage extends StatelessWidget {
+  final String query;
+
+  const SearchPage({
+    super.key,
+    required this.query,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final results = destinations.where((place) {
+      return place.name.contains(query) ||
+          place.wilaya.contains(query) ||
+          place.category.contains(query);
+    }).toList();
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: background,
+        appBar: AppBar(
+          title: const Text('نتائج البحث'),
+          backgroundColor: Colors.white,
+        ),
+        body: results.isEmpty
+            ? const Center(
+                child: Text('لم يتم العثور على أماكن مطابقة'),
+              )
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  ...results.map(
+                    (place) => DestinationCard(
+                      place: place,
+                      isFavorite: false,
+                      onFavorite: () {},
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+// أزرار الأقسام
 class Category extends StatelessWidget {
   final IconData icon;
   final String name;
+  final VoidCallback onTap;
 
   const Category({
     super.key,
     required this.icon,
     required this.name,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: Container(
-        height: 90,
-        margin: const EdgeInsets.only(left: 5),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: green, size: 28),
-            const SizedBox(height: 7),
-            Text(name, style: const TextStyle(fontSize: 11)),
-          ],
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          height: 90,
+          margin: const EdgeInsets.only(left: 5),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: green, size: 28),
+              const SizedBox(height: 7),
+              Text(
+                name,
+                style: const TextStyle(fontSize: 11),
+              ),
+            ],
+          ),
         ),
       ),
     );
