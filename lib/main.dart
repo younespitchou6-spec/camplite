@@ -1,3 +1,4 @@
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -91,6 +92,23 @@ const List<Destination> destinations = [
   Destination(name: 'إقامات وأكواخ بجاية', wilaya: 'بجاية', description: 'ابحث عن إقامات ريفية وسياحية في بجاية.', category: 'الأكواخ'),
 ];
 
+Future<void> openGoogleMapsSearch(String query) async {
+  final uri = Uri.parse(
+    'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(query)}',
+  );
+  try {
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      throw Exception('Could not launch maps');
+    }
+  } catch (_) {
+    // The app remains usable if Maps cannot be opened.
+  }
+}
+
+Future<void> openGoogleMaps(Destination place) async {
+  await openGoogleMapsSearch('${place.name}، ${place.wilaya}، الجزائر');
+}
+
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -104,6 +122,7 @@ class _HomePageState extends State<HomePage> {
 
   String profileName = 'مستخدم Camplite';
   String bio = 'أحب الطبيعة والمغامرات واكتشاف الجزائر 🌲';
+
   File? profileImage;
   File? coverImage;
 
@@ -142,18 +161,27 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> chooseProfileImage({required bool cover}) async {
-    final XFile? picked = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-    );
-    if (picked == null) return;
-    setState(() {
-      if (cover) {
-        coverImage = File(picked.path);
-      } else {
-        profileImage = File(picked.path);
+    try {
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+
+      setState(() {
+        if (cover) {
+          coverImage = File(picked.path);
+        } else {
+          profileImage = File(picked.path);
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر اختيار الصورة: $e')),
+        );
       }
-    });
+    }
   }
 
   Future<void> createPost() async {
@@ -163,9 +191,12 @@ class _HomePageState extends State<HomePage> {
       backgroundColor: Colors.white,
       builder: (_) => CreatePostSheet(userName: profileName),
     );
-    if (result != null) {
-      setState(() => posts.insert(0, result));
-      setState(() => selectedIndex = 2);
+
+    if (result != null && mounted) {
+      setState(() {
+        posts.insert(0, result);
+        selectedIndex = 2;
+      });
     }
   }
 
@@ -177,11 +208,69 @@ class _HomePageState extends State<HomePage> {
           category: category,
           favorites: favorites,
           favoriteEmojis: favoriteEmojis,
-          onFavoriteChanged: () => setState(() {}),
+          onFavoriteChanged: () {
+            if (mounted) setState(() {});
+          },
         ),
       ),
     );
-  } 
+  }
+
+  void showFavoriteEmojiPicker(Destination place) {
+    const emojis = ['❤️', '⭐', '🏕️', '🌲', '🏖️', '⛰️', '📍', '😍'];
+
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              favorites.contains(place.name)
+                  ? 'تعديل رمز ${place.name}'
+                  : 'أضف ${place.name} إلى خزانة المفضلة',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 17,
+              ),
+            ),
+            const SizedBox(height: 15),
+            Wrap(
+              spacing: 14,
+              runSpacing: 12,
+              children: [
+                ...emojis.map(
+                  (emoji) => InkWell(
+                    onTap: () {
+                      setState(() {
+                        favorites.add(place.name);
+                        favoriteEmojis[place.name] = emoji;
+                      });
+                      Navigator.pop(ctx);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(5),
+                      child: Text(
+                        emoji,
+                        style: const TextStyle(fontSize: 30),
+                      ),
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      favorites.remove(place.name);
+                      favoriteEmojis.remove(place.name);
+                    });
+                    Navigator.pop(ctx);
+                  },
+                  child: const Text('إزالة من المفضلة'),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -207,19 +296,32 @@ class _HomePageState extends State<HomePage> {
             children: [
               Icon(Icons.terrain, color: green, size: 30),
               SizedBox(width: 8),
-              Text('Camplite', style: TextStyle(color: green, fontWeight: FontWeight.bold)),
+              Text(
+                'Camplite',
+                style: TextStyle(
+                  color: green,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ],
           ),
           actions: [
             IconButton(
-              onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('لا توجد إشعارات جديدة')),
-              ),
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('لا توجد إشعارات جديدة'),
+                  ),
+                );
+              },
               icon: const Icon(Icons.notifications_none),
             ),
           ],
         ),
-        body: IndexedStack(index: selectedIndex, children: pages),
+        body: IndexedStack(
+          index: selectedIndex,
+          children: pages,
+        ),
         floatingActionButton: selectedIndex == 2
             ? FloatingActionButton(
                 backgroundColor: green,
@@ -230,13 +332,35 @@ class _HomePageState extends State<HomePage> {
             : null,
         bottomNavigationBar: NavigationBar(
           selectedIndex: selectedIndex,
-          onDestinationSelected: (index) => setState(() => selectedIndex = index),
+          onDestinationSelected: (index) {
+            setState(() => selectedIndex = index);
+          },
           destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'الرئيسية'),
-            NavigationDestination(icon: Icon(Icons.explore_outlined), label: 'استكشف'),
-            NavigationDestination(icon: Icon(Icons.dynamic_feed_outlined), selectedIcon: Icon(Icons.dynamic_feed), label: 'المنشورات'),
-            NavigationDestination(icon: Icon(Icons.favorite_border), selectedIcon: Icon(Icons.favorite), label: 'المفضلة'),
-            NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'الرئيسية',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.explore_outlined),
+              selectedIcon: Icon(Icons.explore),
+              label: 'استكشف',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.dynamic_feed_outlined),
+              selectedIcon: Icon(Icons.dynamic_feed),
+              label: 'المنشورات',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.favorite_border),
+              selectedIcon: Icon(Icons.favorite),
+              label: 'المفضلة',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline),
+              selectedIcon: Icon(Icons.person),
+              label: 'حسابي',
+            ),
           ],
         ),
       ),
@@ -247,9 +371,15 @@ class _HomePageState extends State<HomePage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('اكتشف جمال الجزائر 🌲', style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold)),
+        const Text(
+          'اكتشف جمال الجزائر 🌲',
+          style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 8),
-        const Text('اعثر على مكانك المثالي للمغامرة والتخييم', style: TextStyle(color: Colors.grey)),
+        const Text(
+          'اعثر على مكانك المثالي للمغامرة والتخييم',
+          style: TextStyle(color: Colors.grey),
+        ),
         const SizedBox(height: 20),
         TextField(
           textInputAction: TextInputAction.search,
@@ -263,28 +393,63 @@ class _HomePageState extends State<HomePage> {
             ),
             filled: true,
             fillColor: Colors.white,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide.none,
+            ),
           ),
           onSubmitted: (value) {
             if (value.trim().isNotEmpty) {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => SearchPage(query: value)));
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => SearchPage(query: value.trim()),
+                ),
+              );
             }
           },
         ),
         const SizedBox(height: 25),
-        const Text('استكشف حسب النوع', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const Text(
+          'استكشف حسب النوع',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 15),
-        Row(children: [
-          Category(icon: Icons.forest, name: 'الغابات', onTap: () => openCategory('الغابات')),
-          Category(icon: Icons.beach_access, name: 'الشواطئ', onTap: () => openCategory('الشواطئ')),
-          Category(icon: Icons.landscape, name: 'الجبال', onTap: () => openCategory('الجبال')),
-          Category(icon: Icons.cabin, name: 'الأكواخ', onTap: () => openCategory('الأكواخ')),
-        ]),
+        Row(
+          children: [
+            CategoryButton(
+              icon: Icons.forest,
+              name: 'الغابات',
+              onTap: () => openCategory('الغابات'),
+            ),
+            CategoryButton(
+              icon: Icons.beach_access,
+              name: 'الشواطئ',
+              onTap: () => openCategory('الشواطئ'),
+            ),
+            CategoryButton(
+              icon: Icons.landscape,
+              name: 'الجبال',
+              onTap: () => openCategory('الجبال'),
+            ),
+            CategoryButton(
+              icon: Icons.cabin,
+              name: 'الأكواخ',
+              onTap: () => openCategory('الأكواخ'),
+            ),
+          ],
+        ),
         const SizedBox(height: 25),
-        const Text('أماكن تخييم مميزة', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const Text(
+          'أماكن تخييم مميزة',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
         ...destinations.take(5).map(destinationCard),
         const SizedBox(height: 12),
-        const Text('من مجتمع Camplite', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const Text(
+          'من مجتمع Camplite',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
         ...posts.take(2).map(postCard),
       ],
     );
@@ -294,22 +459,38 @@ class _HomePageState extends State<HomePage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('استكشف الجزائر 🇩🇿', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+        const Text(
+          'استكشف الجزائر 🇩🇿',
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 15),
         const Text('اختر نوع الوجهة التي تريد اكتشافها'),
         const SizedBox(height: 15),
-        ...['الغابات', 'الشواطئ', 'الجبال', 'الأكواخ'].map((category) => Card(
-          color: Colors.white,
-          child: ListTile(
-            leading: Icon(category == 'الغابات' ? Icons.forest : category == 'الشواطئ' ? Icons.beach_access : category == 'الجبال' ? Icons.landscape : Icons.cabin, color: green, size: 30),
-            title: Text(category),
-            trailing: const Icon(Icons.arrow_forward_ios),
-            onTap: () => openCategory(category),
+        ...['الغابات', 'الشواطئ', 'الجبال', 'الأكواخ'].map(
+          (category) => Card(
+            color: Colors.white,
+            child: ListTile(
+              leading: Icon(
+                category == 'الغابات'
+                    ? Icons.forest
+                    : category == 'الشواطئ'
+                        ? Icons.beach_access
+                        : category == 'الجبال'
+                            ? Icons.landscape
+                            : Icons.cabin,
+                color: green,
+                size: 30,
+              ),
+              title: Text(category),
+              trailing: const Icon(Icons.arrow_forward_ios),
+              onTap: () => openCategory(category),
+            ),
           ),
-        )),
+        ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
-          onPressed: () => openGoogleMapsSearch('أماكن سياحية وتخييم في الجزائر'),
+          onPressed: () =>
+              openGoogleMapsSearch('أماكن سياحية وتخييم في الجزائر'),
           icon: const Icon(Icons.map),
           label: const Text('ابحث في Google Maps'),
         ),
@@ -320,23 +501,37 @@ class _HomePageState extends State<HomePage> {
 
   Widget destinationCard(Destination place) {
     final isSaved = favorites.contains(place.name);
+
     return Card(
       color: Colors.white,
       margin: const EdgeInsets.only(top: 12),
       child: ListTile(
-        leading: const CircleAvatar(backgroundColor: Color(0xFFE0EFE5), child: Icon(Icons.place, color: green)),
-        title: Text(place.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+        leading: const CircleAvatar(
+          backgroundColor: Color(0xFFE0EFE5),
+          child: Icon(Icons.place, color: green),
+        ),
+        title: Text(
+          place.name,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
         subtitle: Text('${place.wilaya} - ${place.category}'),
         trailing: Wrap(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (isSaved) Text(favoriteEmojis[place.name] ?? '❤️'),
+            if (isSaved)
+              Text(favoriteEmojis[place.name] ?? '❤️'),
             IconButton(
               tooltip: 'حفظ في المفضلة',
               onPressed: () => showFavoriteEmojiPicker(place),
-              icon: Icon(isSaved ? Icons.bookmark : Icons.bookmark_border, color: green),
+              icon: Icon(
+                isSaved ? Icons.bookmark : Icons.bookmark_border,
+                color: green,
+              ),
             ),
-            IconButton(icon: const Icon(Icons.map_outlined, color: green), onPressed: () => openGoogleMaps(place)),
+            IconButton(
+              icon: const Icon(Icons.map_outlined, color: green),
+              onPressed: () => openGoogleMaps(place),
+            ),
           ],
         ),
         onTap: () => openGoogleMaps(place),
@@ -348,20 +543,36 @@ class _HomePageState extends State<HomePage> {
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        const Text('مجتمع Camplite 🏕️', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold)),
+        const Text(
+          'مجتمع Camplite 🏕️',
+          style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+        ),
         const SizedBox(height: 8),
-        const Text('شارك مغامراتك واكتشف تجارب الآخرين', style: TextStyle(color: Colors.grey)),
+        const Text(
+          'شارك مغامراتك واكتشف تجارب الآخرين',
+          style: TextStyle(color: Colors.grey),
+        ),
         const SizedBox(height: 15),
         Card(
           color: Colors.white,
           child: ListTile(
             leading: CircleAvatar(
               backgroundColor: const Color(0xFFE0EFE5),
-              backgroundImage: profileImage == null ? null : FileImage(profileImage!),
-              child: profileImage == null ? const Icon(Icons.person, color: green) : null,
+              backgroundImage:
+                  profileImage == null ? null : FileImage(profileImage!),
+              child: profileImage == null
+                  ? const Icon(Icons.person, color: green)
+                  : null,
             ),
             title: const Text('شارك مغامرتك مع المجتمع...'),
-            trailing: IconButton(onPressed: createPost, icon: const Icon(Icons.add_circle, color: green, size: 32)),
+            trailing: IconButton(
+              onPressed: createPost,
+              icon: const Icon(
+                Icons.add_circle,
+                color: green,
+                size: 32,
+              ),
+            ),
             onTap: createPost,
           ),
         ),
@@ -380,15 +591,42 @@ class _HomePageState extends State<HomePage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ListTile(
-            leading: CircleAvatar(backgroundColor: const Color(0xFFE0EFE5), child: const Icon(Icons.person, color: green)),
-            title: Text(post.user, style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: InkWell(onTap: () => openGoogleMapsSearch(post.location), child: Row(children: [const Icon(Icons.location_on, size: 14, color: green), const SizedBox(width: 3), Text(post.location)])),
-            trailing: IconButton(onPressed: () => sharePost(post), icon: const Icon(Icons.more_horiz)),
+            leading: CircleAvatar(
+              backgroundColor: const Color(0xFFE0EFE5),
+              child: const Icon(Icons.person, color: green),
+            ),
+            title: Text(
+              post.user,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: InkWell(
+              onTap: () => openGoogleMapsSearch(post.location),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.location_on,
+                    size: 14,
+                    color: green,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(post.location),
+                ],
+              ),
+            ),
+            trailing: IconButton(
+              onPressed: () => sharePost(post),
+              icon: const Icon(Icons.more_horiz),
+            ),
           ),
           if (post.mediaFile != null)
             post.isVideo
                 ? VideoPostPlayer(file: post.mediaFile!)
-                : Image.file(post.mediaFile!, width: double.infinity, height: 270, fit: BoxFit.cover)
+                : Image.file(
+                    post.mediaFile!,
+                    width: double.infinity,
+                    height: 270,
+                    fit: BoxFit.cover,
+                  )
           else
             Container(
               height: 220,
@@ -397,9 +635,19 @@ class _HomePageState extends State<HomePage> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(post.isVideo ? Icons.play_circle_fill : Icons.landscape, size: 75, color: green),
+                  Icon(
+                    post.isVideo
+                        ? Icons.play_circle_fill
+                        : Icons.landscape,
+                    size: 75,
+                    color: green,
+                  ),
                   const SizedBox(height: 8),
-                  Text(post.isVideo ? 'معاينة فيديو تجريبي' : 'منشور صورة تجريبي'),
+                  Text(
+                    post.isVideo
+                        ? 'معاينة فيديو تجريبي'
+                        : 'منشور صورة تجريبي',
+                  ),
                 ],
               ),
             ),
@@ -410,19 +658,53 @@ class _HomePageState extends State<HomePage> {
               children: [
                 Text(post.caption, style: const TextStyle(fontSize: 15)),
                 const SizedBox(height: 9),
-                Text('تاريخ النشر: ${formatDate(post.date)}', style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                Text(
+                  'تاريخ النشر: ${formatDate(post.date)}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey,
+                  ),
+                ),
                 const Divider(),
                 Row(
                   children: [
                     IconButton(
-                      onPressed: () => setState(() { post.liked = !post.liked; post.likes += post.liked ? 1 : -1; }),
-                      icon: Icon(post.liked ? Icons.favorite : Icons.favorite_border, color: post.liked ? Colors.red : Colors.grey),
+                      onPressed: () {
+                        setState(() {
+                          post.liked = !post.liked;
+                          post.likes += post.liked ? 1 : -1;
+                        });
+                      },
+                      icon: Icon(
+                        post.liked
+                            ? Icons.favorite
+                            : Icons.favorite_border,
+                        color: post.liked ? Colors.red : Colors.grey,
+                      ),
                     ),
                     Text('${post.likes} إعجاب'),
                     const Spacer(),
-                    TextButton.icon(onPressed: () => openComments(post), icon: const Icon(Icons.mode_comment_outlined), label: Text('${post.comments.length}')),
-                    IconButton(onPressed: () => sharePost(post), icon: const Icon(Icons.share_outlined)),
-                    IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تمت إضافة المنشور إلى المحفوظات المحلية'))), icon: const Icon(Icons.bookmark_border)),
+                    TextButton.icon(
+                      onPressed: () => openComments(post),
+                      icon: const Icon(Icons.mode_comment_outlined),
+                      label: Text('${post.comments.length}'),
+                    ),
+                    IconButton(
+                      onPressed: () => sharePost(post),
+                      icon: const Icon(Icons.share_outlined),
+                    ),
+                    IconButton(
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'تمت إضافة المنشور إلى المحفوظات المحلية',
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.bookmark_border),
+                    ),
                   ],
                 ),
               ],
@@ -434,36 +716,75 @@ class _HomePageState extends State<HomePage> {
   }
 
   void sharePost(CampPost post) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ميزة المشاركة الخارجية ستُربط في المرحلة التالية.')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('ميزة المشاركة الخارجية ستُربط في المرحلة التالية.'),
+      ),
+    );
   }
 
   void openComments(CampPost post) {
     final controller = TextEditingController();
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) => StatefulBuilder(
         builder: (context, updateSheet) => Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom, left: 16, right: 16, top: 20),
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+            left: 16,
+            right: 16,
+            top: 20,
+          ),
           child: SizedBox(
             height: 380,
             child: Column(
               children: [
-                const Text('التعليقات', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
-                const Divider(),
-                Expanded(child: ListView(children: post.comments.map((comment) => ListTile(leading: const CircleAvatar(child: Icon(Icons.person)), title: Text(comment))).toList())),
-                Row(children: [
-                  Expanded(child: TextField(controller: controller, decoration: const InputDecoration(hintText: 'اكتب تعليقك...'))),
-                  IconButton(
-                    onPressed: () {
-                      final value = controller.text.trim();
-                      if (value.isEmpty) return;
-                      setState(() => post.comments.add(value));
-                      updateSheet(() => controller.clear());
-                    },
-                    icon: const Icon(Icons.send, color: green),
+                const Text(
+                  'التعليقات',
+                  style: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
                   ),
-                ]),
+                ),
+                const Divider(),
+                Expanded(
+                  child: ListView(
+                    children: post.comments
+                        .map(
+                          (comment) => ListTile(
+                            leading: const CircleAvatar(
+                              child: Icon(Icons.person),
+                            ),
+                            title: Text(comment),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: controller,
+                        decoration: const InputDecoration(
+                          hintText: 'اكتب تعليقك...',
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () {
+                        final value = controller.text.trim();
+                        if (value.isEmpty) return;
+
+                        setState(() => post.comments.add(value));
+                        updateSheet(() => controller.clear());
+                      },
+                      icon: const Icon(Icons.send, color: green),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -472,35 +793,611 @@ class _HomePageState extends State<HomePage> {
     ).whenComplete(controller.dispose);
   }
 
-  void showFavoriteEmojiPicker(Destination place) {
-    const emojis = ['❤️', '⭐', '🏕️', '🌲', '🏖️', '⛰️', '📍', '😍'];
-    showModalBottomSheet(
+  Widget favoritesPage() {
+    final savedPlaces = destinations
+        .where((place) => favorites.contains(place.name))
+        .toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text(
+          'خزانة المفضلة ❤️',
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 12),
+        if (savedPlaces.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(35),
+            child: Column(
+              children: [
+                Icon(Icons.favorite_border, size: 65, color: green),
+                SizedBox(height: 12),
+                Text('لم تحفظ أي وجهة بعد'),
+                Text(
+                  'أضف الأماكن التي تحبها إلى المفضلة',
+                  style: TextStyle(color: Colors.grey),
+                ),
+              ],
+            ),
+          ),
+        ...savedPlaces.map(destinationCard),
+      ],
+    );
+  }
+
+  Widget accountPage() {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text(
+          'حسابي الشخصي',
+          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 15),
+        GestureDetector(
+          onTap: () => chooseProfileImage(cover: true),
+          child: Container(
+            height: 155,
+            decoration: BoxDecoration(
+              color: const Color(0xFFDCEBE0),
+              borderRadius: BorderRadius.circular(18),
+              image: coverImage == null
+                  ? null
+                  : DecorationImage(
+                      image: FileImage(coverImage!),
+                      fit: BoxFit.cover,
+                    ),
+            ),
+            child: coverImage == null
+                ? const Center(
+                    child: Icon(
+                      Icons.add_a_photo,
+                      size: 35,
+                      color: green,
+                    ),
+                  )
+                : null,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Center(
+          child: GestureDetector(
+            onTap: () => chooseProfileImage(cover: false),
+            child: CircleAvatar(
+              radius: 48,
+              backgroundColor: const Color(0xFFE0EFE5),
+              backgroundImage:
+                  profileImage == null ? null : FileImage(profileImage!),
+              child: profileImage == null
+                  ? const Icon(Icons.person, size: 48, color: green)
+                  : null,
+            ),
+          ),
+        ),
+        const SizedBox(height: 15),
+        Center(
+          child: Text(
+            profileName,
+            style: const TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        Center(
+          child: Text(
+            bio,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.grey),
+          ),
+        ),
+        const SizedBox(height: 20),
+        Card(
+          color: Colors.white,
+          child: ListTile(
+            leading: const Icon(Icons.edit, color: green),
+            title: const Text('تعديل الملف الشخصي'),
+            onTap: editProfile,
+          ),
+        ),
+        Card(
+          color: Colors.white,
+          child: ListTile(
+            leading: const Icon(Icons.photo, color: green),
+            title: const Text('تغيير الصورة الشخصية'),
+            onTap: () => chooseProfileImage(cover: false),
+          ),
+        ),
+        Card(
+          color: Colors.white,
+          child: ListTile(
+            leading: const Icon(Icons.wallpaper, color: green),
+            title: const Text('تغيير صورة الغلاف'),
+            onTap: () => chooseProfileImage(cover: true),
+          ),
+        ),
+        Card(
+          color: Colors.white,
+          child: ListTile(
+            leading: const Icon(Icons.favorite, color: green),
+            title: Text('الأماكن المفضلة (${favorites.length})'),
+            onTap: () => setState(() => selectedIndex = 3),
+          ),
+        ),
+        Card(
+          color: Colors.white,
+          child: ListTile(
+            leading: const Icon(Icons.dynamic_feed, color: green),
+            title: Text('منشوراتي (${posts.length})'),
+            onTap: () => setState(() => selectedIndex = 2),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> editProfile() async {
+    final nameController = TextEditingController(text: profileName);
+    final bioController = TextEditingController(text: bio);
+
+    await showDialog(
       context: context,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
+      builder: (ctx) => AlertDialog(
+        title: const Text('تعديل الملف الشخصي'),
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(favorites.contains(place.name) ? 'تعديل رمز ${place.name}' : 'أضف ${place.name} إلى خزانة المفضلة', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-            const SizedBox(height: 15),
-            Wrap(spacing: 14, runSpacing: 12, children: [
-              ...emojis.map((emoji) => InkWell(
-                onTap: () {
-                  setState(() {
-                    favorites.add(place.name);
-                    favoriteEmojis[place.name] = emoji;
-                  });
-                  Navigator.pop(ctx);
-                },
-                child: Padding(padding: const EdgeInsets.all(5), child: Text(emoji, style: const TextStyle(fontSize: 30))),
-              )),
-              TextButton(
-                onPressed: () { setState(() { favorites.remove(place.name); favoriteEmojis.remove(place.name); }); Navigator.pop(ctx); },
-                child: const Text('إزالة من المفضلة'),
-              ),
-            ]),
+            TextField(
+              controller: nameController,
+              decoration: const InputDecoration(labelText: 'الاسم'),
+            ),
+            TextField(
+              controller: bioController,
+              decoration: const InputDecoration(labelText: 'النبذة'),
+              maxLines: 2,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (nameController.text.trim().isEmpty) return;
+              setState(() {
+                profileName = nameController.text.trim();
+                bio = bioController.text.trim();
+              });
+              Navigator.pop(ctx);
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+
+    nameController.dispose();
+    bioController.dispose();
+  }
+}
+
+class CategoryButton extends StatelessWidget {
+  final IconData icon;
+  final String name;
+  final VoidCallback onTap;
+
+  const CategoryButton({
+    super.key,
+    required this.icon,
+    required this.name,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          children: [
+            CircleAvatar(
+              radius: 25,
+              backgroundColor: const Color(0xFFE0EFE5),
+              child: Icon(icon, color: green, size: 27),
+            ),
+            const SizedBox(height: 7),
+            Text(name, style: const TextStyle(fontSize: 11)),
           ],
         ),
       ),
     );
   }
+}
+
+class CategoryPage extends StatelessWidget {
+  final String category;
+  final Set<String> favorites;
+  final Map<String, String> favoriteEmojis;
+  final VoidCallback onFavoriteChanged;
+
+  const CategoryPage({
+    super.key,
+    required this.category,
+    required this.favorites,
+    required this.favoriteEmojis,
+    required this.onFavoriteChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final places = destinations
+        .where((place) => place.category == category)
+        .toList();
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: Text(category)),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              'اكتشف $category في الجزائر',
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            ...places.map(
+              (place) => Card(
+                color: Colors.white,
+                child: ListTile(
+                  leading: const Icon(Icons.place, color: green),
+                  title: Text(place.name),
+                  subtitle: Text(
+                    '${place.wilaya}\n${place.description}',
+                  ),
+                  isThreeLine: true,
+                  trailing: IconButton(
+                    icon: Icon(
+                      favorites.contains(place.name)
+                          ? Icons.favorite
+                          : Icons.favorite_border,
+                      color: green,
+                    ),
+                    onPressed: () {
+                      if (favorites.contains(place.name)) {
+                        favorites.remove(place.name);
+                        favoriteEmojis.remove(place.name);
+                      } else {
+                        favorites.add(place.name);
+                        favoriteEmojis[place.name] = '❤️';
+                      }
+                      onFavoriteChanged();
+                    },
+                  ),
+                  onTap: () => openGoogleMaps(place),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class SearchPage extends StatelessWidget {
+  final String query;
+
+  const SearchPage({super.key, required this.query});
+
+  @override
+  Widget build(BuildContext context) {
+    final results = destinations.where((place) {
+      return place.name.contains(query) ||
+          place.wilaya.contains(query) ||
+          place.category.contains(query);
+    }).toList();
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('نتائج البحث')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              'نتائج البحث عن: $query',
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (results.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(25),
+                child: Text(
+                  'لم نعثر على نتائج محلية. يمكنك البحث في Google Maps.',
+                ),
+              ),
+            ...results.map(
+              (place) => Card(
+                color: Colors.white,
+                child: ListTile(
+                  leading: const Icon(Icons.place, color: green),
+                  title: Text(place.name),
+                  subtitle: Text(place.wilaya),
+                  onTap: () => openGoogleMaps(place),
+                ),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => openGoogleMapsSearch(query),
+              icon: const Icon(Icons.map),
+              label: const Text('البحث في Google Maps'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class CreatePostSheet extends StatefulWidget {
+  final String userName;
+
+  const CreatePostSheet({super.key, required this.userName});
+
+  @override
+  State<CreatePostSheet> createState() => _CreatePostSheetState();
+}
+
+class _CreatePostSheetState extends State<CreatePostSheet> {
+  final ImagePicker picker = ImagePicker();
+  final captionController = TextEditingController();
+  final locationController = TextEditingController();
+
+  File? mediaFile;
+  bool isVideo = false;
+  bool loading = false;
+
+  Future<void> chooseMedia(bool video) async {
+    try {
+      final XFile? picked = video
+          ? await picker.pickVideo(source: ImageSource.gallery)
+          : await picker.pickImage(
+              source: ImageSource.gallery,
+              imageQuality: 85,
+            );
+
+      if (picked == null || !mounted) return;
+
+      setState(() {
+        mediaFile = File(picked.path);
+        isVideo = video;
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر اختيار الملف: $e')),
+        );
+      }
+    }
+  }
+
+  void publish() {
+    if (captionController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اكتب وصف المنشور أولاً')),
+      );
+      return;
+    }
+
+    if (mediaFile == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اختر صورة أو فيديو للمنشور')),
+      );
+      return;
+    }
+
+    Navigator.pop(
+      context,
+      CampPost(
+        user: widget.userName,
+        location: locationController.text.trim().isEmpty
+            ? 'الجزائر'
+            : locationController.text.trim(),
+        caption: captionController.text.trim(),
+        mediaFile: mediaFile,
+        isVideo: isVideo,
+        date: DateTime.now(),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    captionController.dispose();
+    locationController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 20,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'إنشاء منشور جديد 🏕️',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 15),
+              TextField(
+                controller: captionController,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'اكتب وصف مغامرتك',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: locationController,
+                decoration: const InputDecoration(
+                  labelText: 'الموقع',
+                  prefixIcon: Icon(Icons.location_on),
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (mediaFile != null)
+                isVideo
+                    ? const Text('تم اختيار فيديو بنجاح 🎬')
+                    : ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.file(
+                          mediaFile!,
+                          height: 180,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => chooseMedia(false),
+                      icon: const Icon(Icons.photo, color: green),
+                      label: const Text('اختيار صورة'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => chooseMedia(true),
+                      icon: const Icon(Icons.videocam, color: green),
+                      label: const Text('اختيار فيديو'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: green,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.all(14),
+                ),
+                onPressed: publish,
+                icon: const Icon(Icons.send),
+                label: const Text('نشر المغامرة'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class VideoPostPlayer extends StatefulWidget {
+  final File file;
+
+  const VideoPostPlayer({super.key, required this.file});
+
+  @override
+  State<VideoPostPlayer> createState() => _VideoPostPlayerState();
+}
+
+class _VideoPostPlayerState extends State<VideoPostPlayer> {
+  late final VideoPlayerController controller;
+  bool initialized = false;
+  bool failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    controller = VideoPlayerController.file(widget.file);
+    initializeVideo();
+  }
+
+  Future<void> initializeVideo() async {
+    try {
+      await controller.initialize();
+      if (!mounted) return;
+      setState(() => initialized = true);
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (failed) {
+      return const SizedBox(
+        height: 220,
+        child: Center(child: Text('تعذر تشغيل الفيديو')),
+      );
+    }
+
+    if (!initialized) {
+      return const SizedBox(
+        height: 220,
+        child: Center(child: CircularProgressIndicator(color: green)),
+      );
+    }
+
+    return Column(
+      children: [
+        AspectRatio(
+          aspectRatio: controller.value.aspectRatio > 0
+              ? controller.value.aspectRatio
+              : 16 / 9,
+          child: VideoPlayer(controller),
+        ),
+        IconButton(
+          onPressed: () {
+            setState(() {
+              controller.value.isPlaying
+                  ? controller.pause()
+                  : controller.play();
+            });
+          },
+          icon: Icon(
+            controller.value.isPlaying
+                ? Icons.pause_circle
+                : Icons.play_circle,
+            color: green,
+            size: 38,
+          ),
+        ),
+      ],
+    );
+  }
+}
