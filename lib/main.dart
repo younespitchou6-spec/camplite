@@ -446,7 +446,6 @@ class _HomePageState extends State<HomePage> {
             style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text('${place.wilaya} - ${place.category}'),
         trailing: Wrap(
-          mainAxisSize: MainAxisSize.min,
           children: [
             if (isSaved) Text(favoriteEmojis[place.name] ?? '❤️'),
             IconButton(
