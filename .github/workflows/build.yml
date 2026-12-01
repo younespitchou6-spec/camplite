@@ -40,10 +40,13 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
+      - name: Generate Android project
+        run: flutter create . --platforms=android
+
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Build Camplite APK with network retry
+      - name: Build Camplite APK
         shell: bash
         run: |
           set -o pipefail
@@ -66,7 +69,7 @@ jobs:
                 exit 1
               fi
             else
-              echo "Build failed due to a non-network error."
+              echo "Build failed. Check the error above."
               exit 1
             fi
           done
