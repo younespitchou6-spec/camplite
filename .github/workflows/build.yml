@@ -24,21 +24,52 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      - name: Generate Android project
-        run: flutter create . --platforms=android
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
 
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Build Camplite APK
-        run: flutter build apk --release
+      - name: Build Camplite APK with network retry
+        shell: bash
+        run: |
+          set -o pipefail
+
+          for attempt in 1 2 3; do
+            echo "Build attempt: $attempt"
+
+            if flutter build apk --release 2>&1 | tee build.log; then
+              echo "Camplite APK built successfully!"
+              exit 0
+            fi
+
+            if grep -Eqi '429|Too Many Requests|Could not GET|Could not resolve|timed out|Temporary failure' build.log; then
+              if [ "$attempt" -lt 3 ]; then
+                wait_time=$((attempt * 60))
+                echo "Network error. Waiting ${wait_time} seconds..."
+                sleep "$wait_time"
+              else
+                echo "Build failed after 3 attempts."
+                exit 1
+              fi
+            else
+              echo "Build failed due to a non-network error."
+              exit 1
+            fi
+          done
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
