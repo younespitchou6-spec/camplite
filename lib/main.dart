@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,8 +6,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
-void main() => runApp(const CampliteApp());
 
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Firebase.initializeApp();
+
+  runApp(const CampliteApp());
+}
 const Color green = Color(0xFF247A55);
 const Color background = Color(0xFFF6F8F6);
 
