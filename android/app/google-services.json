@@ -12,7 +12,20 @@
           "package_name": "com.example.camplite"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "741445740165-ft56e0s9u01kslq0qj6sfe656uptjbh7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.camplite",
+            "certificate_hash": "482deaadcdefc2861e64e9b961f391dad84261f2"
+          }
+        },
+        {
+          "client_id": "741445740165-clmm6jorptera231clltubq5lnpn2cnj.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyD_InWqlJYXbmo7bCidVgcfTJtUuOmQXps"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "741445740165-clmm6jorptera231clltubq5lnpn2cnj.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
