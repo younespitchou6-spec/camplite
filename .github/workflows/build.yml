@@ -22,7 +22,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -30,49 +30,82 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Cache Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
+      - name: Verify Firebase configuration
+        shell: bash
+        run: |
+          set -e
+          test -f android/app/google-services.json
+
+          python3 -c "
+          import json
+          with open('android/app/google-services.json') as f:
+              data = json.load(f)
+          package = data['client'][0]['client_info']['android_client_info']['package_name']
+          print('Firebase package:', package)
+          assert package == 'com.example.camplite', 'Package name mismatch!'
+          "
 
       - name: Generate Android project
-        run: flutter create . --platforms=android
+        run: flutter create . --platforms=android --org com.example --project-name camplite
+
+      - name: Configure Google Services
+        shell: bash
+        run: |
+          set -e
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings = next(
+              (Path(p) for p in [
+                  "android/settings.gradle.kts",
+                  "android/settings.gradle"
+              ] if Path(p).exists()),
+              None
+          )
+
+          app = next(
+              (Path(p) for p in [
+                  "android/app/build.gradle.kts",
+                  "android/app/build.gradle"
+              ] if Path(p).exists()),
+              None
+          )
+
+          if settings is None or app is None:
+              raise SystemExit("Android Gradle files were not generated")
+
+          is_kts = settings.suffix == ".kts"
+
+          if is_kts:
+              declaration = '    id("com.google.gms.google-services") version "4.4.2" apply false\n'
+              application = '    id("com.google.gms.google-services")\n'
+          else:
+              declaration = "    id 'com.google.gms.google-services' version '4.4.2' apply false\n"
+              application = "    id 'com.google.gms.google-services'\n"
+
+          def add_plugin(path, plugin, text):
+              content = path.read_text()
+              if "com.google.gms.google-services" in content:
+                  return
+              match = re.search(r"plugins\s*\{", content)
+              if not match:
+                  raise SystemExit(f"No plugins block in {path}")
+              position = match.end()
+              content = content[:position] + "\n" + text + content[position:]
+              path.write_text(content)
+
+          add_plugin(settings, "settings", declaration)
+          add_plugin(app, "app", application)
+
+          print("Google Services plugin configured.")
+          PY
 
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Build Camplite APK
-        shell: bash
-        run: |
-          set -o pipefail
-
-          for attempt in 1 2 3; do
-            echo "Build attempt: $attempt"
-
-            if flutter build apk --release 2>&1 | tee build.log; then
-              echo "Camplite APK built successfully!"
-              exit 0
-            fi
-
-            if grep -Eqi '429|Too Many Requests|Could not GET|Could not resolve|timed out|Temporary failure' build.log; then
-              if [ "$attempt" -lt 3 ]; then
-                wait_time=$((attempt * 60))
-                echo "Network error. Waiting ${wait_time} seconds..."
-                sleep "$wait_time"
-              else
-                echo "Build failed after 3 attempts."
-                exit 1
-              fi
-            else
-              echo "Build failed. Check the error above."
-              exit 1
-            fi
-          done
+      - name: Build release APK
+        run: flutter build apk --release
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
