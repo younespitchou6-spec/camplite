@@ -104,6 +104,50 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
+      # Keep the debug signing key between GitHub runs
+      - name: Cache Android debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.config/.android/debug.keystore
+          key: camplite-debug-keystore-v1
+
+      - name: Prepare Android debug keystore
+        shell: bash
+        run: |
+          set -e
+
+          STORE="$HOME/.config/.android/debug.keystore"
+
+          mkdir -p "$(dirname "$STORE")"
+
+          if [ ! -f "$STORE" ]; then
+            echo "Creating Android debug keystore..."
+
+            keytool -genkeypair -v \
+              -keystore "$STORE" \
+              -storepass android \
+              -alias AndroidDebugKey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          else
+            echo "Existing debug keystore restored."
+          fi
+
+          echo "Keystore ready: $STORE"
+
+          echo "========== SHA FINGERPRINTS =========="
+
+          keytool -list -v \
+            -keystore "$STORE" \
+            -storepass android \
+            -alias AndroidDebugKey |
+            grep -E "SHA1:|SHA256:"
+
+          echo "======================================"
+
       - name: Build release APK
         run: flutter build apk --release
 
@@ -112,7 +156,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew :app:signingReport
+          ./gradlew --no-daemon :app:signingReport
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
