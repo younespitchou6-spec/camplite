@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "741445740165",
+    "project_id": "camplite-e201a",
+    "storage_bucket": "camplite-e201a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:741445740165:android:1910bf160760bd1a882bec",
+        "android_client_info": {
+          "package_name": "com.example.camplite"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD_InWqlJYXbmo7bCidVgcfTJtUuOmQXps"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
