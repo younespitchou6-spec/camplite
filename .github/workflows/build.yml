@@ -84,7 +84,7 @@ jobs:
               declaration = "    id 'com.google.gms.google-services' version '4.4.2' apply false\n"
               application = "    id 'com.google.gms.google-services'\n"
 
-          def add_plugin(path, plugin, text):
+          def add_plugin(path, text):
               content = path.read_text()
               if "com.google.gms.google-services" in content:
                   return
@@ -95,8 +95,8 @@ jobs:
               content = content[:position] + "\n" + text + content[position:]
               path.write_text(content)
 
-          add_plugin(settings, "settings", declaration)
-          add_plugin(app, "app", application)
+          add_plugin(settings, declaration)
+          add_plugin(app, application)
 
           print("Google Services plugin configured.")
           PY
@@ -106,6 +106,13 @@ jobs:
 
       - name: Build release APK
         run: flutter build apk --release
+
+      - name: Print Android SHA fingerprints
+        shell: bash
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:signingReport
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
