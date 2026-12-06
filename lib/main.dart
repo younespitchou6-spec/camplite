@@ -72,6 +72,7 @@ class CampPost {
 
 class CampStory {
   const CampStory(this.name, this.color, {this.isMine = false});
+
   final String name;
   final Color color;
   final bool isMine;
@@ -87,6 +88,7 @@ class CampliteShell extends StatefulWidget {
 class _CampliteShellState extends State<CampliteShell> {
   int selectedTab = 0;
   int nextPostId = 10;
+
   String profileName = 'مستخدم Camplite';
   String profileBio = 'أحب الطبيعة والمغامرات والتخييم في الجزائر 🌿';
   String profileLocation = 'الجزائر';
@@ -139,19 +141,27 @@ class _CampliteShellState extends State<CampliteShell> {
   }
 
   void toggleSave(CampPost post) {
-    setState(() => post.isSaved = !post.isSaved);
+    setState(() {
+      post.isSaved = !post.isSaved;
+    });
   }
 
   void createPost(String caption, String location, bool video) {
+    if (caption.trim().isEmpty) return;
+
     setState(() {
       posts.insert(
         0,
         CampPost(
           id: nextPostId++,
           username: profileName,
-          location: location.trim().isEmpty ? profileLocation : location.trim(),
+          location: location.trim().isEmpty
+              ? profileLocation
+              : location.trim(),
           caption: caption.trim(),
-          color: video ? const Color(0xFF668A83) : const Color(0xFF8BA58A),
+          color: video
+              ? const Color(0xFF668A83)
+              : const Color(0xFF8BA58A),
           isVideo: video,
         ),
       );
@@ -167,14 +177,18 @@ class _CampliteShellState extends State<CampliteShell> {
         stories: stories,
         onLike: toggleLike,
         onSave: toggleSave,
-        onCreate: () => _openCreatePost(),
+        onCreate: _openCreatePost,
         onComments: _openComments,
         onProfile: () => setState(() => selectedTab = 4),
         onMessages: _openMessages,
       ),
       ExploreScreen(onCreate: _openCreatePost),
-      ReelsScreen(),
-      SavedScreen(posts: posts.where((p) => p.isSaved).toList(), onSave: toggleSave, onLike: toggleLike),
+      const ReelsScreen(),
+      SavedScreen(
+        posts: posts.where((p) => p.isSaved).toList(),
+        onSave: toggleSave,
+        onLike: toggleLike,
+      ),
       ProfileScreen(
         name: profileName,
         bio: profileBio,
@@ -188,7 +202,10 @@ class _CampliteShellState extends State<CampliteShell> {
     ];
 
     return Scaffold(
-      body: IndexedStack(index: selectedTab, children: pages),
+      body: IndexedStack(
+        index: selectedTab,
+        children: pages,
+      ),
       floatingActionButton: selectedTab == 0 || selectedTab == 1
           ? FloatingActionButton(
               heroTag: 'mainCreatePost',
@@ -201,15 +218,37 @@ class _CampliteShellState extends State<CampliteShell> {
       bottomNavigationBar: NavigationBar(
         height: 69,
         selectedIndex: selectedTab,
-        onDestinationSelected: (index) => setState(() => selectedTab = index),
+        onDestinationSelected: (index) {
+          setState(() => selectedTab = index);
+        },
         backgroundColor: Colors.white,
         indicatorColor: paleGreen,
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'الرئيسية'),
-          NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'استكشف'),
-          NavigationDestination(icon: Icon(Icons.smart_display_outlined), selectedIcon: Icon(Icons.smart_display), label: 'Reels'),
-          NavigationDestination(icon: Icon(Icons.bookmark_border), selectedIcon: Icon(Icons.bookmark), label: 'المحفوظات'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'الرئيسية',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.explore_outlined),
+            selectedIcon: Icon(Icons.explore),
+            label: 'استكشف',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.smart_display_outlined),
+            selectedIcon: Icon(Icons.smart_display),
+            label: 'Reels',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bookmark_border),
+            selectedIcon: Icon(Icons.bookmark),
+            label: 'المحفوظات',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'حسابي',
+          ),
         ],
       ),
     );
@@ -220,7 +259,9 @@ class _CampliteShellState extends State<CampliteShell> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => CreatePostSheet(onPublish: createPost),
+      builder: (_) => CreatePostSheet(
+        onPublish: createPost,
+      ),
     );
   }
 
@@ -229,12 +270,20 @@ class _CampliteShellState extends State<CampliteShell> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => CommentsSheet(post: post, onChanged: () => setState(() {})),
+      builder: (_) => CommentsSheet(
+        post: post,
+        onChanged: () => setState(() {}),
+      ),
     );
   }
 
   void _openMessages() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const MessagesScreen()));
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const MessagesScreen(),
+      ),
+    );
   }
 
   Future<void> _editProfile() async {
@@ -248,6 +297,9 @@ class _CampliteShellState extends State<CampliteShell> {
         ),
       ),
     );
+
+    if (!mounted) return;
+
     if (result != null) {
       setState(() {
         profileName = result.name;
@@ -292,11 +344,34 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   const Icon(Icons.terrain, color: green, size: 31),
                   const SizedBox(width: 7),
-                  const Text('Camplite', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: darkGreen)),
+                  const Text(
+                    'Camplite',
+                    style: TextStyle(
+                      fontSize: 25,
+                      fontWeight: FontWeight.w900,
+                      color: darkGreen,
+                    ),
+                  ),
                   const Spacer(),
-                  IconButton(tooltip: 'الرسائل', onPressed: onMessages, icon: const Icon(Icons.send_outlined)),
-                  IconButton(tooltip: 'الإشعارات', onPressed: () => _showInfo(context, 'الإشعارات', 'سنربط إشعارات المتابعة والرسائل والتفاعلات لاحقاً.'), icon: const Icon(Icons.notifications_none)),
-                  IconButton(tooltip: 'الملف الشخصي', onPressed: onProfile, icon: const Icon(Icons.account_circle_outlined)),
+                  IconButton(
+                    tooltip: 'الرسائل',
+                    onPressed: onMessages,
+                    icon: const Icon(Icons.send_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'الإشعارات',
+                    onPressed: () => _showInfo(
+                      context,
+                      'الإشعارات',
+                      'سنربط إشعارات المتابعة والرسائل والتفاعلات لاحقاً.',
+                    ),
+                    icon: const Icon(Icons.notifications_none),
+                  ),
+                  IconButton(
+                    tooltip: 'الملف الشخصي',
+                    onPressed: onProfile,
+                    icon: const Icon(Icons.account_circle_outlined),
+                  ),
                 ],
               ),
             ),
@@ -305,29 +380,56 @@ class HomeScreen extends StatelessWidget {
             child: SizedBox(
               height: 105,
               child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 5,
+                ),
                 scrollDirection: Axis.horizontal,
                 itemCount: stories.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 14),
                 itemBuilder: (context, index) {
                   final story = stories[index];
+
                   return GestureDetector(
-                    onTap: () => _showInfo(context, story.name, story.isMine ? 'أضف قصتك لتشارك لحظاتك مع المجتمع.' : 'ميزة القصص ستدعم الصور والفيديو بعد إضافة رفع الوسائط.'),
+                    onTap: () => _showInfo(
+                      context,
+                      story.name,
+                      story.isMine
+                          ? 'أضف قصتك لتشارك لحظاتك مع المجتمع.'
+                          : 'ميزة القصص ستدعم الصور والفيديو بعد إضافة رفع الوسائط.',
+                    ),
                     child: SizedBox(
                       width: 65,
                       child: Column(
                         children: [
                           Container(
                             padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: story.isMine ? Colors.grey.shade300 : green, width: 2)),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: story.isMine
+                                    ? Colors.grey.shade300
+                                    : green,
+                                width: 2,
+                              ),
+                            ),
                             child: CircleAvatar(
                               radius: 27,
                               backgroundColor: story.color.withOpacity(.18),
-                              child: Icon(story.isMine ? Icons.add : Icons.person, color: story.color, size: 29),
+                              child: Icon(
+                                story.isMine ? Icons.add : Icons.person,
+                                color: story.color,
+                                size: 29,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 5),
-                          Text(story.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                          Text(
+                            story.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11),
+                          ),
                         ],
                       ),
                     ),
@@ -343,7 +445,9 @@ class HomeScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(17),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(21),
-                  gradient: const LinearGradient(colors: [darkGreen, green]),
+                  gradient: const LinearGradient(
+                    colors: [darkGreen, green],
+                  ),
                 ),
                 child: Row(
                   children: [
@@ -351,13 +455,30 @@ class HomeScreen extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('اكتشف جمال الجزائر', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 20)),
+                          Text(
+                            'اكتشف جمال الجزائر',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 20,
+                            ),
+                          ),
                           SizedBox(height: 5),
-                          Text('شارك مغامراتك واكتشف أماكن جديدة', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                          Text(
+                            'شارك مغامراتك واكتشف أماكن جديدة',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    const Icon(Icons.forest, color: Colors.white70, size: 48),
+                    const Icon(
+                      Icons.forest,
+                      color: Colors.white70,
+                      size: 48,
+                    ),
                   ],
                 ),
               ),
@@ -368,15 +489,33 @@ class HomeScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Row(
                 children: [
-                  const Text('منشورات المجتمع', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                  const Text(
+                    'منشورات المجتمع',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
+                  ),
                   const Spacer(),
-                  Text('${posts.length} منشور', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                  Text(
+                    '${posts.length} منشور',
+                    style: const TextStyle(
+                      color: Colors.grey,
+                      fontSize: 12,
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
           if (posts.isEmpty)
-            const SliverToBoxAdapter(child: EmptyState(icon: Icons.photo_library_outlined, title: 'لا توجد منشورات بعد', message: 'كن أول من يشارك مغامرته!'))
+            const SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.photo_library_outlined,
+                title: 'لا توجد منشورات بعد',
+                message: 'كن أول من يشارك مغامرته!',
+              ),
+            )
           else
             SliverList(
               delegate: SliverChildBuilderDelegate(
@@ -389,7 +528,9 @@ class HomeScreen extends StatelessWidget {
                 childCount: posts.length,
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 90)),
+          const SliverToBoxAdapter(
+            child: SizedBox(height: 90),
+          ),
         ],
       ),
     );
@@ -416,37 +557,66 @@ class PostCard extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
       color: Colors.white,
       elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(19),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-            leading: const CircleAvatar(backgroundColor: paleGreen, child: Icon(Icons.person, color: green)),
-            title: Text(post.username, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            leading: const CircleAvatar(
+              backgroundColor: paleGreen,
+              child: Icon(Icons.person, color: green),
+            ),
+            title: Text(
+              post.username,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+            ),
             subtitle: Row(
               children: [
-                const Icon(Icons.location_on_outlined, color: green, size: 13),
+                const Icon(
+                  Icons.location_on_outlined,
+                  color: green,
+                  size: 13,
+                ),
                 const SizedBox(width: 2),
-                Expanded(child: Text(post.location, style: const TextStyle(fontSize: 11))),
+                Expanded(
+                  child: Text(
+                    post.location,
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
               ],
             ),
             trailing: PopupMenuButton<String>(
               onSelected: (value) {
-                if (value == 'report') _showInfo(context, 'الإبلاغ', 'سيتم تفعيل نظام الإبلاغ والمراجعة عند إعداد خدمات التطبيق.');
-                if (value == 'share') _showInfo(context, 'مشاركة', 'مشاركة المنشورات ستضاف في مرحلة لاحقة.');
+                if (value == 'report') {
+                  _showInfo(
+                    context,
+                    'الإبلاغ',
+                    'سيتم تفعيل نظام الإبلاغ والمراجعة عند إعداد خدمات التطبيق.',
+                  );
+                } else if (value == 'share') {
+                  _showInfo(
+                    context,
+                    'مشاركة',
+                    'مشاركة المنشورات ستضاف في مرحلة لاحقة.',
+                  );
+                }
               },
               itemBuilder: (_) => const [
-                PopupMenuItem(value: 'share', child: Text('مشاركة')),
-                PopupMenuItem(value: 'report', child: Text('الإبلاغ')),
-              ],
-            ),
-            if (value == 'report') _showInfo(context, 'الإبلاغ', 'سيتم تفعيل نظام الإبلاغ والمراجعة عند إعداد خدمات التطبيق.');
-                if (value == 'share') _showInfo(context, 'مشاركة', 'مشاركة المنشورات ستضاف في مرحلة لاحقة.');
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'share', child: Text('مشاركة')),
-                PopupMenuItem(value: 'report', child: Text('الإبلاغ')),
+                PopupMenuItem(
+                  value: 'share',
+                  child: Text('مشاركة'),
+                ),
+                PopupMenuItem(
+                  value: 'report',
+                  child: Text('الإبلاغ'),
+                ),
               ],
             ),
           ),
@@ -460,7 +630,9 @@ class PostCard extends StatelessWidget {
                 alignment: Alignment.center,
                 children: [
                   Icon(
-                    post.isVideo ? Icons.play_circle_fill : Icons.landscape,
+                    post.isVideo
+                        ? Icons.play_circle_fill
+                        : Icons.landscape,
                     color: Colors.white.withOpacity(.65),
                     size: 85,
                   ),
@@ -468,9 +640,23 @@ class PostCard extends StatelessWidget {
                     bottom: 12,
                     right: 14,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(color: Colors.black.withOpacity(.25), borderRadius: BorderRadius.circular(20)),
-                      child: Text(post.isVideo ? 'فيديو • Reels' : 'Camplite • الطبيعة', style: const TextStyle(color: Colors.white, fontSize: 11)),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(.25),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        post.isVideo
+                            ? 'فيديو • Reels'
+                            : 'Camplite • الطبيعة',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -483,16 +669,48 @@ class PostCard extends StatelessWidget {
               children: [
                 IconButton(
                   onPressed: onLike,
-                  icon: Icon(post.isLiked ? Icons.favorite : Icons.favorite_border, color: post.isLiked ? Colors.red : darkGreen),
+                  icon: Icon(
+                    post.isLiked
+                        ? Icons.favorite
+                        : Icons.favorite_border,
+                    color: post.isLiked ? Colors.red : darkGreen,
+                  ),
                 ),
-                Text('${post.likes}', style: const TextStyle(fontSize: 12)),
-                IconButton(onPressed: onComments, icon: const Icon(Icons.mode_comment_outlined, color: darkGreen)),
-                Text('${post.comments}', style: const TextStyle(fontSize: 12)),
-                IconButton(onPressed: () => _showInfo(context, 'مشاركة المنشور', 'ستتم إضافة المشاركة الخارجية قريباً.'), icon: const Icon(Icons.share_outlined, color: darkGreen)),
+                Text(
+                  '${post.likes}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                IconButton(
+                  onPressed: onComments,
+                  icon: const Icon(
+                    Icons.mode_comment_outlined,
+                    color: darkGreen,
+                  ),
+                ),
+                Text(
+                  '${post.comments}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                IconButton(
+                  onPressed: () => _showInfo(
+                    context,
+                    'مشاركة المنشور',
+                    'ستتم إضافة المشاركة الخارجية قريباً.',
+                  ),
+                  icon: const Icon(
+                    Icons.share_outlined,
+                    color: darkGreen,
+                  ),
+                ),
                 const Spacer(),
                 IconButton(
                   onPressed: onSave,
-                  icon: Icon(post.isSaved ? Icons.bookmark : Icons.bookmark_border, color: post.isSaved ? green : darkGreen),
+                  icon: Icon(
+                    post.isSaved
+                        ? Icons.bookmark
+                        : Icons.bookmark_border,
+                    color: post.isSaved ? green : darkGreen,
+                  ),
                 ),
               ],
             ),
@@ -501,9 +719,18 @@ class PostCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(15, 0, 15, 15),
             child: RichText(
               text: TextSpan(
-                style: const TextStyle(color: darkGreen, fontSize: 13, height: 1.5),
+                style: const TextStyle(
+                  color: darkGreen,
+                  fontSize: 13,
+                  height: 1.5,
+                ),
                 children: [
-                  TextSpan(text: '${post.username}  ', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  TextSpan(
+                    text: '${post.username}  ',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   TextSpan(text: post.caption),
                 ],
               ),
@@ -517,6 +744,7 @@ class PostCard extends StatelessWidget {
 
 class ExploreScreen extends StatelessWidget {
   const ExploreScreen({super.key, required this.onCreate});
+
   final VoidCallback onCreate;
 
   static const places = [
@@ -535,7 +763,10 @@ class ExploreScreen extends StatelessWidget {
         slivers: [
           const SliverAppBar(
             pinned: true,
-            title: Text('اكتشف أماكن جديدة', style: TextStyle(fontWeight: FontWeight.bold)),
+            title: Text(
+              'اكتشف أماكن جديدة',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
           ),
           SliverToBoxAdapter(
             child: Padding(
@@ -543,8 +774,18 @@ class ExploreScreen extends StatelessWidget {
               child: TextField(
                 decoration: InputDecoration(
                   hintText: 'ابحث عن مكان أو وجهة...',
-                  prefixIcon: const Icon(Icons.search, color: green),
-                  suffixIcon: IconButton(icon: const Icon(Icons.tune), onPressed: () => _showInfo(context, 'تصفية الأماكن', 'ستضاف فلاتر حسب الولاية ونوع الرحلة لاحقاً.')),
+                  prefixIcon: const Icon(
+                    Icons.search,
+                    color: green,
+                  ),
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.tune),
+                    onPressed: () => _showInfo(
+                      context,
+                      'تصفية الأماكن',
+                      'ستضاف فلاتر حسب الولاية ونوع الرحلة لاحقاً.',
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -555,21 +796,48 @@ class ExploreScreen extends StatelessWidget {
               delegate: SliverChildBuilderDelegate(
                 (context, index) {
                   final place = places[index];
+
                   return GestureDetector(
-                    onTap: () => _showInfo(context, place.$1, 'اكتشف ${place.$1} في ${place.$2}. يمكنك مشاركة تجربتك من زر إنشاء منشور.'),
+                    onTap: () => _showInfo(
+                      context,
+                      place.$1,
+                      'اكتشف ${place.$1} في ${place.$2}. يمكنك مشاركة تجربتك من زر إنشاء منشور.',
+                    ),
                     child: Container(
-                      decoration: BoxDecoration(color: place.$4, borderRadius: BorderRadius.circular(19)),
+                      decoration: BoxDecoration(
+                        color: place.$4,
+                        borderRadius: BorderRadius.circular(19),
+                      ),
                       child: Stack(
                         children: [
-                          Center(child: Icon(place.$3, color: Colors.white.withOpacity(.65), size: 65)),
+                          Center(
+                            child: Icon(
+                              place.$3,
+                              color: Colors.white.withOpacity(.65),
+                              size: 65,
+                            ),
+                          ),
                           Positioned(
                             right: 11,
                             bottom: 12,
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(place.$1, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-                                Text(place.$2, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                                Text(
+                                  place.$1,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                Text(
+                                  place.$2,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 11,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -580,7 +848,8 @@ class ExploreScreen extends StatelessWidget {
                 },
                 childCount: places.length,
               ),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              gridDelegate:
+                  const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
                 crossAxisSpacing: 10,
                 mainAxisSpacing: 10,
@@ -598,7 +867,9 @@ class ExploreScreen extends StatelessWidget {
               ),
             ),
           ),
-          const SliverToBoxAdapter(child: SizedBox(height: 90)),
+          const SliverToBoxAdapter(
+            child: SizedBox(height: 90),
+          ),
         ],
       ),
     );
@@ -611,9 +882,21 @@ class ReelsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reels = [
-      ('مغامرات الجبال', 'رحلة بين القمم الخضراء', Color(0xFF557C62)),
-      ('سحر الصحراء', 'هدوء الرمال تحت النجوم', Color(0xFFB18A5E)),
-      ('البحر والطبيعة', 'صوت الأمواج والهواء النقي', Color(0xFF538C9B)),
+      (
+        'مغامرات الجبال',
+        'رحلة بين القمم الخضراء',
+        const Color(0xFF557C62)
+      ),
+      (
+        'سحر الصحراء',
+        'هدوء الرمال تحت النجوم',
+        const Color(0xFFB18A5E)
+      ),
+      (
+        'البحر والطبيعة',
+        'صوت الأمواج والهواء النقي',
+        const Color(0xFF538C9B)
+      ),
     ];
 
     return Scaffold(
@@ -623,11 +906,18 @@ class ReelsScreen extends StatelessWidget {
         itemCount: reels.length,
         itemBuilder: (context, index) {
           final reel = reels[index];
+
           return Container(
             color: reel.$3,
             child: Stack(
               children: [
-                Center(child: Icon(Icons.play_circle_outline, size: 90, color: Colors.white.withOpacity(.7))),
+                Center(
+                  child: Icon(
+                    Icons.play_circle_outline,
+                    size: 90,
+                    color: Colors.white.withOpacity(.7),
+                  ),
+                ),
                 Positioned(
                   bottom: 35,
                   right: 20,
@@ -635,11 +925,27 @@ class ReelsScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(reel.$1, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                      Text(
+                        reel.$1,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                       const SizedBox(height: 7),
-                      Text(reel.$2, style: const TextStyle(color: Colors.white, fontSize: 14)),
+                      Text(
+                        reel.$2,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                        ),
+                      ),
                       const SizedBox(height: 12),
-                      const Text('🎵 موسيقى Camplite', style: TextStyle(color: Colors.white70)),
+                      const Text(
+                        '🎵 موسيقى Camplite',
+                        style: TextStyle(color: Colors.white70),
+                      ),
                     ],
                   ),
                 ),
@@ -648,21 +954,79 @@ class ReelsScreen extends StatelessWidget {
                   left: 14,
                   child: Column(
                     children: [
-                      IconButton(onPressed: () => _showInfo(context, 'إعجاب', 'تمت إضافة التفاعل إلى الواجهة.'), icon: const Icon(Icons.favorite_border, color: Colors.white, size: 30)),
-                      const Text('إعجاب', style: TextStyle(color: Colors.white, fontSize: 10)),
+                      IconButton(
+                        onPressed: () => _showInfo(
+                          context,
+                          'إعجاب',
+                          'تمت إضافة التفاعل إلى الواجهة.',
+                        ),
+                        icon: const Icon(
+                          Icons.favorite_border,
+                          color: Colors.white,
+                          size: 30,
+                        ),
+                      ),
+                      const Text(
+                        'إعجاب',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                        ),
+                      ),
                       const SizedBox(height: 15),
-                      IconButton(onPressed: () => _showInfo(context, 'التعليقات', 'ستضاف التعليقات الحقيقية مع قاعدة البيانات.'), icon: const Icon(Icons.comment_outlined, color: Colors.white, size: 28)),
-                      const Text('تعليق', style: TextStyle(color: Colors.white, fontSize: 10)),
+                      IconButton(
+                        onPressed: () => _showInfo(
+                          context,
+                          'التعليقات',
+                          'ستضاف التعليقات الحقيقية مع قاعدة البيانات.',
+                        ),
+                        icon: const Icon(
+                          Icons.comment_outlined,
+                          color: Colors.white,
+                          size: 28,
+                        ),
+                      ),
+                      const Text(
+                        'تعليق',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                        ),
+                      ),
                       const SizedBox(height: 15),
-                      IconButton(onPressed: () => _showInfo(context, 'مشاركة', 'ستضاف مشاركة الفيديو لاحقاً.'), icon: const Icon(Icons.share_outlined, color: Colors.white, size: 28)),
-                      const Text('مشاركة', style: TextStyle(color: Colors.white, fontSize: 10)),
+                      IconButton(
+                        onPressed: () => _showInfo(
+                          context,
+                          'مشاركة',
+                          'ستضاف مشاركة الفيديو لاحقاً.',
+                        ),
+                        icon: const Icon(
+                          Icons.share_outlined,
+                          color: Colors.white,
+                          size: 28,
+                        ),
+                      ),
+                      const Text(
+                        'مشاركة',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 Positioned(
                   top: 45,
                   right: 17,
-                  child: Text('Camplite', style: TextStyle(color: Colors.white.withOpacity(.9), fontSize: 21, fontWeight: FontWeight.bold)),
+                  child: Text(
+                    'Camplite',
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(.9),
+                      fontSize: 21,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -674,7 +1038,13 @@ class ReelsScreen extends StatelessWidget {
 }
 
 class SavedScreen extends StatelessWidget {
-  const SavedScreen({super.key, required this.posts, required this.onSave, required this.onLike});
+  const SavedScreen({
+    super.key,
+    required this.posts,
+    required this.onSave,
+    required this.onLike,
+  });
+
   final List<CampPost> posts;
   final ValueChanged<CampPost> onSave;
   final ValueChanged<CampPost> onLike;
@@ -684,10 +1054,17 @@ class SavedScreen extends StatelessWidget {
     return SafeArea(
       child: CustomScrollView(
         slivers: [
-          const SliverAppBar(pinned: true, title: Text('المنشورات المحفوظة')),
+          const SliverAppBar(
+            pinned: true,
+            title: Text('المنشورات المحفوظة'),
+          ),
           if (posts.isEmpty)
             const SliverToBoxAdapter(
-              child: EmptyState(icon: Icons.bookmark_border, title: 'لا توجد محفوظات', message: 'احفظ المنشورات التي تعجبك لتجدها هنا.'),
+              child: EmptyState(
+                icon: Icons.bookmark_border,
+                title: 'لا توجد محفوظات',
+                message: 'احفظ المنشورات التي تعجبك لتجدها هنا.',
+              ),
             )
           else
             SliverList(
@@ -696,12 +1073,18 @@ class SavedScreen extends StatelessWidget {
                   post: posts[index],
                   onLike: () => onLike(posts[index]),
                   onSave: () => onSave(posts[index]),
-                  onComments: () => _showInfo(context, 'التعليقات', 'افتح المنشور من الصفحة الرئيسية لإضافة تعليق.'),
+                  onComments: () => _showInfo(
+                    context,
+                    'التعليقات',
+                    'افتح المنشور من الصفحة الرئيسية لإضافة تعليق.',
+                  ),
                 ),
                 childCount: posts.length,
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 90)),
+          const SliverToBoxAdapter(
+            child: SizedBox(height: 90),
+          ),
         ],
       ),
     );
@@ -739,7 +1122,14 @@ class ProfileScreen extends StatelessWidget {
             pinned: true,
             title: const Text('الملف الشخصي'),
             actions: [
-              IconButton(onPressed: () => _showInfo(context, 'الإعدادات', 'سيتم إضافة إعدادات الحساب والخصوصية.'), icon: const Icon(Icons.settings_outlined)),
+              IconButton(
+                onPressed: () => _showInfo(
+                  context,
+                  'الإعدادات',
+                  'سيتم إضافة إعدادات الحساب والخصوصية.',
+                ),
+                icon: const Icon(Icons.settings_outlined),
+              ),
             ],
           ),
           SliverToBoxAdapter(
@@ -750,27 +1140,60 @@ class ProfileScreen extends StatelessWidget {
                   const CircleAvatar(
                     radius: 43,
                     backgroundColor: paleGreen,
-                    child: Icon(Icons.person, color: green, size: 48),
+                    child: Icon(
+                      Icons.person,
+                      color: green,
+                      size: 48,
+                    ),
                   ),
                   const SizedBox(height: 10),
-                  Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   const SizedBox(height: 5),
-                  Text(bio, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
+                  Text(
+                    bio,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.black54),
+                  ),
                   const SizedBox(height: 6),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.location_on_outlined, color: green, size: 16),
-                      Text(location, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                      const Icon(
+                        Icons.location_on_outlined,
+                        color: green,
+                        size: 16,
+                      ),
+                      Text(
+                        location,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.black54,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 15),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      _ProfileStat(value: '${posts.length}', label: 'منشور'),
-                      const _ProfileStat(value: '0', label: 'متابع'),
-                      const _ProfileStat(value: '0', label: 'يتابع'),
+                      _ProfileStat(
+                        value: '${posts.length}',
+                        label: 'منشور',
+                      ),
+                      const _ProfileStat(
+                        value: '0',
+                        label: 'متابع',
+                      ),
+                      const _ProfileStat(
+                        value: '0',
+                        label: 'يتابع',
+                      ),
                     ],
                   ),
                   const SizedBox(height: 15),
@@ -789,11 +1212,23 @@ class ProfileScreen extends StatelessWidget {
           const SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.all(15),
-              child: Text('منشوراتي', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              child: Text(
+                'منشوراتي',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ),
           if (posts.isEmpty)
-            const SliverToBoxAdapter(child: EmptyState(icon: Icons.photo_library_outlined, title: 'لا توجد منشورات', message: 'ابدأ بمشاركة مغامراتك مع المجتمع.'))
+            const SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.photo_library_outlined,
+                title: 'لا توجد منشورات',
+                message: 'ابدأ بمشاركة مغامراتك مع المجتمع.',
+              ),
+            )
           else
             SliverList(
               delegate: SliverChildBuilderDelegate(
@@ -806,7 +1241,9 @@ class ProfileScreen extends StatelessWidget {
                 childCount: posts.length,
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 90)),
+          const SliverToBoxAdapter(
+            child: SizedBox(height: 90),
+          ),
         ],
       ),
     );
@@ -814,7 +1251,11 @@ class ProfileScreen extends StatelessWidget {
 }
 
 class _ProfileStat extends StatelessWidget {
-  const _ProfileStat({required this.value, required this.label});
+  const _ProfileStat({
+    required this.value,
+    required this.label,
+  });
+
   final String value;
   final String label;
 
@@ -822,28 +1263,53 @@ class _ProfileStat extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: darkGreen)),
-        Text(label, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: darkGreen,
+          ),
+        ),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12,
+            color: Colors.black54,
+          ),
+        ),
       ],
     );
   }
 }
 
 class ProfileEditResult {
-  const ProfileEditResult(this.name, this.bio, this.location);
+  const ProfileEditResult(
+    this.name,
+    this.bio,
+    this.location,
+  );
+
   final String name;
   final String bio;
   final String location;
 }
 
 class ProfileEditScreen extends StatefulWidget {
-  const ProfileEditScreen({super.key, required this.name, required this.bio, required this.location});
+  const ProfileEditScreen({
+    super.key,
+    required this.name,
+    required this.bio,
+    required this.location,
+  });
+
   final String name;
   final String bio;
   final String location;
 
   @override
-  State<ProfileEditScreen> createState() => _ProfileEditScreenState();
+  State<ProfileEditScreen> createState() =>
+      _ProfileEditScreenState();
 }
 
 class _ProfileEditScreenState extends State<ProfileEditScreen> {
@@ -854,9 +1320,12 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   @override
   void initState() {
     super.initState();
+
     nameController = TextEditingController(text: widget.name);
     bioController = TextEditingController(text: widget.bio);
-    locationController = TextEditingController(text: widget.location);
+    locationController = TextEditingController(
+      text: widget.location,
+    );
   }
 
   @override
@@ -869,33 +1338,701 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
   void save() {
     final name = nameController.text.trim();
+
     if (name.isEmpty) {
       _showInfo(context, 'تنبيه', 'يرجى إدخال اسمك.');
       return;
     }
-    Navigator.pop(context, ProfileEditResult(name, bioController.text.trim(), locationController.text.trim()));
+
+    Navigator.pop(
+      context,
+      ProfileEditResult(
+        name,
+        bioController.text.trim(),
+        locationController.text.trim(),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('تعديل الملف الشخصي')),
+      appBar: AppBar(
+        title: const Text('تعديل الملف الشخصي'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          const CircleAvatar(radius: 43, backgroundColor: paleGreen, child: Icon(Icons.person, color: green, size: 48)),
+          const CircleAvatar(
+            radius: 43,
+            backgroundColor: paleGreen,
+            child: Icon(
+              Icons.person,
+              color: green,
+              size: 48,
+            ),
+          ),
           const SizedBox(height: 25),
-          TextField(controller: nameController, decoration: const InputDecoration(labelText: 'الاسم', prefixIcon: Icon(Icons.person_outline))),
+          TextField(
+            controller: nameController,
+            decoration: const InputDecoration(
+              labelText: 'الاسم',
+              prefixIcon: Icon(Icons.person_outline),
+            ),
+          ),
           const SizedBox(height: 13),
-          TextField(controller: bioController, maxLines: 3, decoration: const InputDecoration(labelText: 'نبذة عنك', prefixIcon: Icon(Icons.edit_note))),
+          TextField(
+            controller: bioController,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'نبذة عنك',
+              prefixIcon: Icon(Icons.edit_note),
+            ),
+          ),
           const SizedBox(height: 13),
-          TextField(controller: locationController, decoration: const InputDecoration(labelText: 'الموقع', prefixIcon: Icon(Icons.location_on_outlined))),
+          TextField(
+            controller: locationController,
+            decoration: const InputDecoration(
+              labelText: 'الموقع',
+              prefixIcon: Icon(Icons.location_on_outlined),
+            ),
+          ),
           const SizedBox(height: 25),
-          FilledButton(onPressed: save, child: const Text('حفظ التغييرات')),
+          FilledButton(
+            onPressed: save,
+            child: const Text('حفظ التغييرات'),
+          ),
         ],
       ),
     );
   }
+}
+class CreatePostSheet extends StatefulWidget {
+  const CreatePostSheet({
+    super.key,
+    required this.onPublish,
+  });
+
+  final Function(String caption, String location, bool video) onPublish;
+
+  @override
+  State<CreatePostSheet> createState() => _CreatePostSheetState();
+}
+
+class _CreatePostSheetState extends State<CreatePostSheet> {
+  final captionController = TextEditingController();
+  final locationController = TextEditingController();
+
+  bool isVideo = false;
+
+  @override
+  void dispose() {
+    captionController.dispose();
+    locationController.dispose();
+    super.dispose();
+  }
+
+  void publish() {
+    if (captionController.text.trim().isEmpty) {
+      _showInfo(
+        context,
+        'تنبيه',
+        'اكتب وصفاً للمنشور أولاً.',
+      );
+      return;
+    }
+
+    widget.onPublish(
+      captionController.text,
+      locationController.text,
+      isVideo,
+    );
+
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 25),
+        decoration: const BoxDecoration(
+          color: pageBg,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(25),
+          ),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade400,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'إنشاء منشور جديد',
+                style: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.bold,
+                  color: darkGreen,
+                ),
+              ),
+              const SizedBox(height: 18),
+              TextField(
+                controller: captionController,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  hintText: 'شارك مغامرتك مع مجتمع Camplite...',
+                  prefixIcon: Icon(
+                    Icons.edit_note,
+                    color: green,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: locationController,
+                decoration: const InputDecoration(
+                  hintText: 'أين التقطت هذه المغامرة؟',
+                  prefixIcon: Icon(
+                    Icons.location_on_outlined,
+                    color: green,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: isVideo,
+                  activeColor: green,
+                  title: const Text('منشور فيديو / Reels'),
+                  secondary: const Icon(
+                    Icons.videocam_outlined,
+                    color: green,
+                  ),
+                  onChanged: (value) {
+                    setState(() => isVideo = value);
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(
+                  color: paleGreen,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      color: green,
+                    ),
+                    SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        'إضافة الصور والفيديوهات من الهاتف وربطها بالتخزين السحابي ستتم في مرحلة لاحقة.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: darkGreen,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: green,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: publish,
+                  icon: const Icon(Icons.publish),
+                  label: const Text('نشر'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class CommentsSheet extends StatefulWidget {
+  const CommentsSheet({
+    super.key,
+    required this.post,
+    required this.onChanged,
+  });
+
+  final CampPost post;
+  final VoidCallback onChanged;
+
+  @override
+  State<CommentsSheet> createState() => _CommentsSheetState();
+}
+
+class _CommentsSheetState extends State<CommentsSheet> {
+  final commentController = TextEditingController();
+
+  final List<String> commentsList = [];
+
+  @override
+  void dispose() {
+    commentController.dispose();
+    super.dispose();
+  }
+
+  void addComment() {
+    final text = commentController.text.trim();
+
+    if (text.isEmpty) return;
+
+    setState(() {
+      commentsList.add(text);
+      widget.post.comments++;
+      commentController.clear();
+    });
+
+    widget.onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * .72,
+      padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
+      decoration: const BoxDecoration(
+        color: pageBg,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(24),
+        ),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 42,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade400,
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          const SizedBox(height: 15),
+          const Text(
+            'التعليقات',
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.bold,
+              color: darkGreen,
+            ),
+          ),
+          const Divider(height: 25),
+          Expanded(
+            child: commentsList.isEmpty
+                ? const EmptyState(
+                    icon: Icons.mode_comment_outlined,
+                    title: 'لا توجد تعليقات بعد',
+                    message: 'كن أول من يعلق على هذا المنشور.',
+                  )
+                : ListView.builder(
+                    itemCount: commentsList.length,
+                    itemBuilder: (context, index) {
+                      return Card(
+                        color: Colors.white,
+                        child: ListTile(
+                          leading: const CircleAvatar(
+                            backgroundColor: paleGreen,
+                            child: Icon(
+                              Icons.person,
+                              color: green,
+                            ),
+                          ),
+                          title: const Text(
+                            'مستخدم Camplite',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          subtitle: Text(commentsList[index]),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: commentController,
+                  decoration: const InputDecoration(
+                    hintText: 'اكتب تعليقاً...',
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                style: IconButton.styleFrom(
+                  backgroundColor: green,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: addComment,
+                icon: const Icon(Icons.send),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class MessagesScreen extends StatelessWidget {
+  const MessagesScreen({super.key});
+
+  final List<String> users = const [
+    'سارة',
+    'ياسين',
+    'رحّالة',
+    'مريم',
+    'أمين',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'الرسائل',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+      body: ListView.separated(
+        itemCount: users.length,
+        separatorBuilder: (_, __) => const Divider(
+          height: 1,
+          indent: 75,
+        ),
+        itemBuilder: (context, index) {
+          final user = users[index];
+
+          return ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 6,
+            ),
+            leading: const CircleAvatar(
+              radius: 26,
+              backgroundColor: paleGreen,
+              child: Icon(
+                Icons.person,
+                color: green,
+                size: 29,
+              ),
+            ),
+            title: Text(
+              user,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            subtitle: const Text('ابدأ محادثة جديدة'),
+            trailing: const Icon(
+              Icons.chat_bubble_outline,
+              color: green,
+            ),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ConversationScreen(
+                    username: user,
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+class ConversationScreen extends StatefulWidget {
+  const ConversationScreen({
+    super.key,
+    required this.username,
+  });
+
+  final String username;
+
+  @override
+  State<ConversationScreen> createState() =>
+      _ConversationScreenState();
+}
+
+class _ConversationScreenState extends State<ConversationScreen> {
+  final messageController = TextEditingController();
+
+  final List<String> messages = [];
+
+  @override
+  void dispose() {
+    messageController.dispose();
+    super.dispose();
+  }
+
+  void sendMessage() {
+    final text = messageController.text.trim();
+
+    if (text.isEmpty) return;
+
+    setState(() {
+      messages.add(text);
+      messageController.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            const CircleAvatar(
+              radius: 19,
+              backgroundColor: paleGreen,
+              child: Icon(
+                Icons.person,
+                color: green,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              widget.username,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'معلومات المحادثة',
+            onPressed: () => _showInfo(
+              context,
+              'المحادثة',
+              'الحظر والخصوصية وإعدادات المحادثة ستضاف عند ربط نظام الرسائل.',
+            ),
+            icon: const Icon(Icons.more_vert),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: messages.isEmpty
+                ? const EmptyState(
+                    icon: Icons.chat_outlined,
+                    title: 'ابدأ المحادثة',
+                    message: 'أرسل أول رسالة إلى هذا المستخدم.',
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.all(15),
+                    itemCount: messages.length,
+                    itemBuilder: (context, index) {
+                      return Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 11,
+                          ),
+                          constraints: BoxConstraints(
+                            maxWidth:
+                                MediaQuery.of(context).size.width * .78,
+                          ),
+                          decoration: BoxDecoration(
+                            color: green,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Text(
+                            messages[index],
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          SafeArea(
+            top: false,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+              color: Colors.white,
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () => _showInfo(
+                      context,
+                      'المرفقات',
+                      'إرسال الصور والفيديو والموقع والرسائل الصوتية يحتاج إلى ربط خدمات الوسائط.',
+                    ),
+                    icon: const Icon(
+                      Icons.add_circle_outline,
+                      color: green,
+                    ),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      controller: messageController,
+                      textInputAction: TextInputAction.send,
+                      onSubmitted: (_) => sendMessage(),
+                      decoration: const InputDecoration(
+                        hintText: 'اكتب رسالة...',
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 11,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  IconButton.filled(
+                    style: IconButton.styleFrom(
+                      backgroundColor: green,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: sendMessage,
+                    icon: const Icon(Icons.send),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 25,
+        vertical: 45,
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 55,
+              color: green.withOpacity(.65),
+            ),
+            const SizedBox(height: 13),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: darkGreen,
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                color: Colors.black54,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+void _showInfo(
+  BuildContext context,
+  String title,
+  String message,
+) {
+  showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      return AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text(
+              'حسناً',
+              style: TextStyle(color: green),
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
