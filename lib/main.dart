@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+7import 'package:flutter/material.dart';
 import 'package:flutter/material.dart';
 void main() => runApp(const CampliteApp());
 
@@ -727,7 +727,7 @@ class DestinationDetailsScreen extends StatelessWidget {
         Text(place.description, style: const TextStyle(height: 1.6)),
         const SizedBox(height: 18),
         FilledButton.icon(
-          onPressed: () => _showInfo(context, 'خرائط Google', 'سنربط إحداثيات الوجهات وخرائط Google بعد إعداد مفاتيح الخرائط والخدمة.'),
+         onPressed: () => openGoogleMaps(context, place),
           icon: const Icon(Icons.map_outlined),
           label: const Text('عرض الموقع على الخريطة'),
         ),
