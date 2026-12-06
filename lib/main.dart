@@ -623,6 +623,45 @@ class Destination {
   final String description;
 }
 
+Future<void> openGoogleMaps(
+  BuildContext context,
+  Destination place,
+) async {
+  final query = '${place.name}, ${place.wilaya}, Algeria';
+
+  final uri = Uri.https(
+    'www.google.com',
+    '/maps/search/',
+    {
+      'api': '1',
+      'query': query,
+    },
+  );
+
+  try {
+    final opened = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
+
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر فتح Google Maps'),
+        ),
+      );
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('حدث خطأ أثناء فتح الخريطة'),
+        ),
+      );
+    }
+  }
+}
+
 class DestinationTile extends StatelessWidget {
   const DestinationTile({super.key, required this.place});
   final Destination place;
