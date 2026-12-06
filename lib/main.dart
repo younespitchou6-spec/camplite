@@ -1,5 +1,7 @@
-7import 'package:flutter/material.dart';
+
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 void main() => runApp(const CampliteApp());
 
 const Color green = Color(0xFF247A55);
@@ -90,6 +92,7 @@ class _CampliteShellState extends State<CampliteShell> {
   String profileName = 'مستخدم Camplite';
   String profileBio = 'أحب الطبيعة والمغامرات والتخييم في الجزائر 🌿';
   String profileLocation = 'الجزائر';
+
   final List<CampPost> posts = [
     CampPost(
       id: 1,
@@ -150,7 +153,9 @@ class _CampliteShellState extends State<CampliteShell> {
           username: profileName,
           location: location.trim().isEmpty ? profileLocation : location.trim(),
           caption: caption.trim(),
-          color: video ? const Color(0xFF668A83) : const Color(0xFF8BA58A),
+          color: video
+              ? const Color(0xFF668A83)
+              : const Color(0xFF8BA58A),
           isVideo: video,
         ),
       );
@@ -173,7 +178,11 @@ class _CampliteShellState extends State<CampliteShell> {
       ),
       ExploreScreen(onCreate: _openCreatePost),
       ReelsScreen(),
-      SavedScreen(posts: posts.where((p) => p.isSaved).toList(), onSave: toggleSave, onLike: toggleLike),
+      SavedScreen(
+        posts: posts.where((p) => p.isSaved).toList(),
+        onSave: toggleSave,
+        onLike: toggleLike,
+      ),
       ProfileScreen(
         name: profileName,
         bio: profileBio,
@@ -200,15 +209,36 @@ class _CampliteShellState extends State<CampliteShell> {
       bottomNavigationBar: NavigationBar(
         height: 69,
         selectedIndex: selectedTab,
-        onDestinationSelected: (index) => setState(() => selectedTab = index),
+        onDestinationSelected: (index) =>
+            setState(() => selectedTab = index),
         backgroundColor: Colors.white,
         indicatorColor: paleGreen,
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'الرئيسية'),
-          NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore), label: 'استكشف'),
-          NavigationDestination(icon: Icon(Icons.smart_display_outlined), selectedIcon: Icon(Icons.smart_display), label: 'Reels'),
-          NavigationDestination(icon: Icon(Icons.bookmark_border), selectedIcon: Icon(Icons.bookmark), label: 'المحفوظات'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'الرئيسية',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.explore_outlined),
+            selectedIcon: Icon(Icons.explore),
+            label: 'استكشف',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.smart_display_outlined),
+            selectedIcon: Icon(Icons.smart_display),
+            label: 'Reels',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bookmark_border),
+            selectedIcon: Icon(Icons.bookmark),
+            label: 'المحفوظات',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'حسابي',
+          ),
         ],
       ),
     );
@@ -228,12 +258,18 @@ class _CampliteShellState extends State<CampliteShell> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => CommentsSheet(post: post, onChanged: () => setState(() {})),
+      builder: (_) => CommentsSheet(
+        post: post,
+        onChanged: () => setState(() {}),
+      ),
     );
   }
 
   void _openMessages() {
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const MessagesScreen()));
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const MessagesScreen()),
+    );
   }
 
   Future<void> _editProfile() async {
@@ -247,6 +283,7 @@ class _CampliteShellState extends State<CampliteShell> {
         ),
       ),
     );
+
     if (result != null) {
       setState(() {
         profileName = result.name;
@@ -291,11 +328,34 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   const Icon(Icons.terrain, color: green, size: 31),
                   const SizedBox(width: 7),
-                  const Text('Camplite', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: darkGreen)),
+                  const Text(
+                    'Camplite',
+                    style: TextStyle(
+                      fontSize: 25,
+                      fontWeight: FontWeight.w900,
+                      color: darkGreen,
+                    ),
+                  ),
                   const Spacer(),
-                  IconButton(tooltip: 'الرسائل', onPressed: onMessages, icon: const Icon(Icons.send_outlined)),
-                  IconButton(tooltip: 'الإشعارات', onPressed: () => _showInfo(context, 'الإشعارات', 'سنربط إشعارات المتابعة والرسائل والتفاعلات لاحقاً.'), icon: const Icon(Icons.notifications_none)),
-                  IconButton(tooltip: 'الملف الشخصي', onPressed: onProfile, icon: const Icon(Icons.account_circle_outlined)),
+                  IconButton(
+                    tooltip: 'الرسائل',
+                    onPressed: onMessages,
+                    icon: const Icon(Icons.send_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'الإشعارات',
+                    onPressed: () => _showInfo(
+                      context,
+                      'الإشعارات',
+                      'سنربط إشعارات المتابعة والرسائل والتفاعلات لاحقاً.',
+                    ),
+                    icon: const Icon(Icons.notifications_none),
+                  ),
+                  IconButton(
+                    tooltip: 'الملف الشخصي',
+                    onPressed: onProfile,
+                    icon: const Icon(Icons.account_circle_outlined),
+                  ),
                 ],
               ),
             ),
@@ -304,29 +364,55 @@ class HomeScreen extends StatelessWidget {
             child: SizedBox(
               height: 105,
               child: ListView.separated(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 5,
+                ),
                 scrollDirection: Axis.horizontal,
                 itemCount: stories.length,
                 separatorBuilder: (_, __) => const SizedBox(width: 14),
                 itemBuilder: (context, index) {
                   final story = stories[index];
                   return GestureDetector(
-                    onTap: () => _showInfo(context, story.name, story.isMine ? 'أضف قصتك لتشارك لحظاتك مع المجتمع.' : 'ميزة القصص ستدعم الصور والفيديو بعد إضافة رفع الوسائط.'),
+                    onTap: () => _showInfo(
+                      context,
+                      story.name,
+                      story.isMine
+                          ? 'أضف قصتك لتشارك لحظاتك مع المجتمع.'
+                          : 'ميزة القصص ستدعم الصور والفيديو بعد إضافة رفع الوسائط.',
+                    ),
                     child: SizedBox(
                       width: 65,
                       child: Column(
                         children: [
                           Container(
                             padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: story.isMine ? Colors.grey.shade300 : green, width: 2)),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: story.isMine
+                                    ? Colors.grey.shade300
+                                    : green,
+                                width: 2,
+                              ),
+                            ),
                             child: CircleAvatar(
                               radius: 27,
                               backgroundColor: story.color.withOpacity(.18),
-                              child: Icon(story.isMine ? Icons.add : Icons.person, color: story.color, size: 29),
+                              child: Icon(
+                                story.isMine ? Icons.add : Icons.person,
+                                color: story.color,
+                                size: 29,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 5),
-                          Text(story.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                          Text(
+                            story.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 11),
+                          ),
                         ],
                       ),
                     ),
@@ -342,7 +428,9 @@ class HomeScreen extends StatelessWidget {
                 padding: const EdgeInsets.all(17),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(21),
-                  gradient: const LinearGradient(colors: [darkGreen, green]),
+                  gradient: const LinearGradient(
+                    colors: [darkGreen, green],
+                  ),
                 ),
                 child: Row(
                   children: [
@@ -350,13 +438,30 @@ class HomeScreen extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('اكتشف جمال الجزائر', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 20)),
+                          Text(
+                            'اكتشف جمال الجزائر',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 20,
+                            ),
+                          ),
                           SizedBox(height: 5),
-                          Text('شارك مغامراتك واكتشف أماكن جديدة', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                          Text(
+                            'شارك مغامراتك واكتشف أماكن جديدة',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    const Icon(Icons.forest, color: Colors.white70, size: 48),
+                    const Icon(
+                      Icons.forest,
+                      color: Colors.white70,
+                      size: 48,
+                    ),
                   ],
                 ),
               ),
@@ -367,15 +472,33 @@ class HomeScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Row(
                 children: [
-                  const Text('منشورات المجتمع', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                  const Text(
+                    'منشورات المجتمع',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
+                  ),
                   const Spacer(),
-                  Text('${posts.length} منشور', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                  Text(
+                    '${posts.length} منشور',
+                    style: const TextStyle(
+                      color: Colors.grey,
+                      fontSize: 12,
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
           if (posts.isEmpty)
-            const SliverToBoxAdapter(child: EmptyState(icon: Icons.photo_library_outlined, title: 'لا توجد منشورات بعد', message: 'كن أول من يشارك مغامرته!'))
+            const SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.photo_library_outlined,
+                title: 'لا توجد منشورات بعد',
+                message: 'كن أول من يشارك مغامرته!',
+              ),
+            )
           else
             SliverList(
               delegate: SliverChildBuilderDelegate(
@@ -415,29 +538,67 @@ class PostCard extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
       color: Colors.white,
       elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(19),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-            leading: const CircleAvatar(backgroundColor: paleGreen, child: Icon(Icons.person, color: green)),
-            title: Text(post.username, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            leading: const CircleAvatar(
+              backgroundColor: paleGreen,
+              child: Icon(Icons.person, color: green),
+            ),
+            title: Text(
+              post.username,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+            ),
             subtitle: Row(
               children: [
-                const Icon(Icons.location_on_outlined, color: green, size: 13),
+                const Icon(
+                  Icons.location_on_outlined,
+                  color: green,
+                  size: 13,
+                ),
                 const SizedBox(width: 2),
-                Expanded(child: Text(post.location, style: const TextStyle(fontSize: 11))),
+                Expanded(
+                  child: Text(
+                    post.location,
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
               ],
             ),
             trailing: PopupMenuButton<String>(
               onSelected: (value) {
-                if (value == 'report') _showInfo(context, 'الإبلاغ', 'سيتم تفعيل نظام الإبلاغ والمراجعة عند إعداد خدمات التطبيق.');
-                if (value == 'share') _showInfo(context, 'مشاركة', 'مشاركة المنشورات ستضاف في مرحلة لاحقة.');
+                if (value == 'report') {
+                  _showInfo(
+                    context,
+                    'الإبلاغ',
+                    'سيتم تفعيل نظام الإبلاغ والمراجعة عند إعداد خدمات التطبيق.',
+                  );
+                }
+                if (value == 'share') {
+                  _showInfo(
+                    context,
+                    'مشاركة',
+                    'مشاركة المنشورات ستضاف في مرحلة لاحقة.',
+                  );
+                }
               },
               itemBuilder: (_) => const [
-                PopupMenuItem(value: 'share', child: Text('مشاركة')),
-                PopupMenuItem(value: 'report', child: Text('الإبلاغ')),
+                PopupMenuItem(
+                  value: 'share',
+                  child: Text('مشاركة'),
+                ),
+                PopupMenuItem(
+                  value: 'report',
+                  child: Text('الإبلاغ'),
+                ),
               ],
             ),
           ),
@@ -450,20 +611,41 @@ class PostCard extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [post.color.withOpacity(.65), darkGreen],
+                colors: [
+                  post.color.withOpacity(.65),
+                  darkGreen,
+                ],
               ),
             ),
             child: Stack(
               alignment: Alignment.center,
               children: [
-                Icon(post.isVideo ? Icons.play_circle_fill : Icons.landscape, color: Colors.white.withOpacity(.8), size: post.isVideo ? 65 : 82),
+                Icon(
+                  post.isVideo
+                      ? Icons.play_circle_fill
+                      : Icons.landscape,
+                  color: Colors.white.withOpacity(.8),
+                  size: post.isVideo ? 65 : 82,
+                ),
                 Positioned(
                   bottom: 10,
                   right: 12,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                    decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(20)),
-                    child: Text(post.isVideo ? 'فيديو تجريبي' : 'صورة تجريبية', style: const TextStyle(color: Colors.white, fontSize: 10)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black26,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      post.isVideo ? 'فيديو تجريبي' : 'صورة تجريبية',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -471,7 +653,10 @@ class PostCard extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 11, 14, 2),
-            child: Text(post.caption, style: const TextStyle(height: 1.5, fontSize: 13)),
+            child: Text(
+              post.caption,
+              style: const TextStyle(height: 1.5, fontSize: 13),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(5, 0, 5, 5),
@@ -480,16 +665,36 @@ class PostCard extends StatelessWidget {
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   onPressed: onLike,
-                  icon: Icon(post.isLiked ? Icons.favorite : Icons.favorite_border, color: post.isLiked ? Colors.red : Colors.black87),
+                  icon: Icon(
+                    post.isLiked
+                        ? Icons.favorite
+                        : Icons.favorite_border,
+                    color: post.isLiked ? Colors.red : Colors.black87,
+                  ),
                 ),
-                Text('${post.likes}', style: const TextStyle(fontSize: 12)),
-                IconButton(visualDensity: VisualDensity.compact, onPressed: onComments, icon: const Icon(Icons.mode_comment_outlined)),
-                Text('${post.comments}', style: const TextStyle(fontSize: 12)),
+                Text(
+                  '${post.likes}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onComments,
+                  icon: const Icon(Icons.mode_comment_outlined),
+                ),
+                Text(
+                  '${post.comments}',
+                  style: const TextStyle(fontSize: 12),
+                ),
                 const Spacer(),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   onPressed: onSave,
-                  icon: Icon(post.isSaved ? Icons.bookmark : Icons.bookmark_border, color: post.isSaved ? green : Colors.black87),
+                  icon: Icon(
+                    post.isSaved
+                        ? Icons.bookmark
+                        : Icons.bookmark_border,
+                    color: post.isSaved ? green : Colors.black87,
+                  ),
                 ),
               ],
             ),
@@ -537,7 +742,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = places.where((p) => ('${p.name} ${p.wilaya} ${p.category}').contains(query.trim())).toList();
+    final filtered = places.where((p) =>
+      ('${p.name} ${p.wilaya} ${p.category}').contains(query.trim())
+    ).toList();
+
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
@@ -571,7 +779,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
               final item = categories[index];
               return InkWell(
                 borderRadius: BorderRadius.circular(18),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CategoryPlacesScreen(category: item.title, places: places.where((p) => p.category == item.title).toList()))),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => CategoryPlacesScreen(
+                      category: item.title,
+                      places: places.where((p) => p.category == item.title).toList(),
+                    ),
+                  ),
+                ),
                 child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
@@ -646,17 +862,13 @@ Future<void> openGoogleMaps(
 
     if (!opened && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تعذر فتح Google Maps'),
-        ),
+        const SnackBar(content: Text('تعذر فتح Google Maps')),
       );
     }
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('حدث خطأ أثناء فتح الخريطة'),
-        ),
+        const SnackBar(content: Text('حدث خطأ أثناء فتح الخريطة')),
       );
     }
   }
@@ -672,18 +884,31 @@ class DestinationTile extends StatelessWidget {
       color: Colors.white,
       margin: const EdgeInsets.symmetric(vertical: 5),
       child: ListTile(
-        leading: CircleAvatar(backgroundColor: paleGreen, child: Icon(place.icon, color: green)),
+        leading: CircleAvatar(
+          backgroundColor: paleGreen,
+          child: Icon(place.icon, color: green),
+        ),
         title: Text(place.name, style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text('${place.wilaya} • ${place.category}'),
         trailing: const Icon(Icons.chevron_left),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => DestinationDetailsScreen(place: place))),
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => DestinationDetailsScreen(place: place),
+          ),
+        ),
       ),
     );
   }
 }
 
 class CategoryPlacesScreen extends StatelessWidget {
-  const CategoryPlacesScreen({super.key, required this.category, required this.places});
+  const CategoryPlacesScreen({
+    super.key,
+    required this.category,
+    required this.places,
+  });
+
   final String category;
   final List<Destination> places;
 
@@ -695,7 +920,12 @@ class CategoryPlacesScreen extends StatelessWidget {
       children: [
         Text('أماكن $category في الجزائر', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
         const SizedBox(height: 10),
-        if (places.isEmpty) const EmptyState(icon: Icons.place_outlined, title: 'لا توجد أماكن حالياً', message: 'ستضاف وجهات جديدة لاحقاً.'),
+        if (places.isEmpty)
+          const EmptyState(
+            icon: Icons.place_outlined,
+            title: 'لا توجد أماكن حالياً',
+            message: 'ستضاف وجهات جديدة لاحقاً.',
+          ),
         ...places.map((place) => DestinationTile(place: place)),
       ],
     ),
@@ -727,13 +957,17 @@ class DestinationDetailsScreen extends StatelessWidget {
         Text(place.description, style: const TextStyle(height: 1.6)),
         const SizedBox(height: 18),
         FilledButton.icon(
-         onPressed: () => openGoogleMaps(context, place),
+          onPressed: () => openGoogleMaps(context, place),
           icon: const Icon(Icons.map_outlined),
           label: const Text('عرض الموقع على الخريطة'),
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
-          onPressed: () => _showInfo(context, 'معلومات الزيارة', 'تحقق من حالة الطقس، أوقات الزيارة، وإرشادات السلامة من الجهات المحلية قبل الانطلاق.'),
+          onPressed: () => _showInfo(
+            context,
+            'معلومات الزيارة',
+            'تحقق من حالة الطقس، أوقات الزيارة، وإرشادات السلامة من الجهات المحلية قبل الانطلاق.',
+          ),
           icon: const Icon(Icons.info_outline),
           label: const Text('نصائح ومعلومات الزيارة'),
         ),
@@ -752,6 +986,7 @@ class ReelsScreen extends StatefulWidget {
 class _ReelsScreenState extends State<ReelsScreen> {
   int current = 0;
   final liked = <int>{};
+
   final clips = const [
     ('مغامرة في غابات الجزائر', 'مغامر الجزائر', 'غابة أكفادو، بجاية', Color(0xFF547E5E)),
     ('غروب الشمس على شاطئ جيجل', 'رحّالة', 'زيامة منصورية، جيجل', Color(0xFF548F9B)),
@@ -767,19 +1002,29 @@ class _ReelsScreenState extends State<ReelsScreen> {
       itemBuilder: (context, index) {
         final clip = clips[index];
         final isLiked = liked.contains(index);
+
         return Container(
           margin: const EdgeInsets.fromLTRB(10, 8, 10, 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [clip.$4, darkGreen]),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [clip.$4, darkGreen],
+            ),
           ),
           child: Stack(
             children: [
-              const Center(child: Icon(Icons.play_circle_fill, color: Colors.white70, size: 82)),
+              const Center(
+                child: Icon(Icons.play_circle_fill, color: Colors.white70, size: 82),
+              ),
               Positioned(
                 top: 18,
                 right: 18,
-                child: Text('Reels', style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold)),
+                child: Text(
+                  'Reels',
+                  style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+                ),
               ),
               Positioned(
                 right: 17,
@@ -794,7 +1039,10 @@ class _ReelsScreenState extends State<ReelsScreen> {
                     const SizedBox(height: 5),
                     Text('📍 ${clip.$3}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                     const SizedBox(height: 8),
-                    const Text('معاينة فيديو — سيتم تشغيل المقاطع الحقيقية بعد إضافة خدمة الفيديو.', style: TextStyle(color: Colors.white70, fontSize: 10)),
+                    const Text(
+                      'معاينة فيديو — سيتم تشغيل المقاطع الحقيقية بعد إضافة خدمة الفيديو.',
+                      style: TextStyle(color: Colors.white70, fontSize: 10),
+                    ),
                   ],
                 ),
               ),
@@ -804,15 +1052,35 @@ class _ReelsScreenState extends State<ReelsScreen> {
                 child: Column(
                   children: [
                     IconButton(
-                      onPressed: () => setState(() => isLiked ? liked.remove(index) : liked.add(index)),
-                      icon: Icon(isLiked ? Icons.favorite : Icons.favorite_border, color: isLiked ? Colors.redAccent : Colors.white, size: 30),
+                      onPressed: () => setState(
+                        () => isLiked ? liked.remove(index) : liked.add(index),
+                      ),
+                      icon: Icon(
+                        isLiked ? Icons.favorite : Icons.favorite_border,
+                        color: isLiked ? Colors.redAccent : Colors.white,
+                        size: 30,
+                      ),
                     ),
                     const Text('إعجاب', style: TextStyle(color: Colors.white, fontSize: 10)),
                     const SizedBox(height: 12),
-                    IconButton(onPressed: () => _showInfo(context, 'التعليقات', 'ستضاف التعليقات الحقيقية عند ربط Firebase.'), icon: const Icon(Icons.mode_comment_outlined, color: Colors.white, size: 28)),
+                    IconButton(
+                      onPressed: () => _showInfo(
+                        context,
+                        'التعليقات',
+                        'ستضاف التعليقات الحقيقية عند ربط Firebase.',
+                      ),
+                      icon: const Icon(Icons.mode_comment_outlined, color: Colors.white, size: 28),
+                    ),
                     const Text('تعليق', style: TextStyle(color: Colors.white, fontSize: 10)),
                     const SizedBox(height: 12),
-                    IconButton(onPressed: () => _showInfo(context, 'مشاركة', 'ستضاف مشاركة الفيديو لاحقاً.'), icon: const Icon(Icons.share_outlined, color: Colors.white, size: 28)),
+                    IconButton(
+                      onPressed: () => _showInfo(
+                        context,
+                        'مشاركة',
+                        'ستضاف مشاركة الفيديو لاحقاً.',
+                      ),
+                      icon: const Icon(Icons.share_outlined, color: Colors.white, size: 28),
+                    ),
                     const Text('مشاركة', style: TextStyle(color: Colors.white, fontSize: 10)),
                   ],
                 ),
@@ -826,7 +1094,13 @@ class _ReelsScreenState extends State<ReelsScreen> {
 }
 
 class SavedScreen extends StatelessWidget {
-  const SavedScreen({super.key, required this.posts, required this.onSave, required this.onLike});
+  const SavedScreen({
+    super.key,
+    required this.posts,
+    required this.onSave,
+    required this.onLike,
+  });
+
   final List<CampPost> posts;
   final ValueChanged<CampPost> onSave;
   final ValueChanged<CampPost> onLike;
@@ -839,9 +1113,24 @@ class SavedScreen extends StatelessWidget {
         const Text('المحفوظات', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
         const SizedBox(height: 12),
         if (posts.isEmpty)
-          const EmptyState(icon: Icons.bookmark_border, title: 'لا توجد منشورات محفوظة', message: 'اضغط علامة الحفظ في أي منشور لإضافته هنا.')
+          const EmptyState(
+            icon: Icons.bookmark_border,
+            title: 'لا توجد منشورات محفوظة',
+            message: 'اضغط علامة الحفظ في أي منشور لإضافته هنا.',
+          )
         else
-          ...posts.map((p) => PostCard(post: p, onLike: () => onLike(p), onSave: () => onSave(p), onComments: () => _showInfo(context, 'التعليقات', 'افتح المنشور من الرئيسية لعرض التعليقات.'))),
+          ...posts.map(
+            (p) => PostCard(
+              post: p,
+              onLike: () => onLike(p),
+              onSave: () => onSave(p),
+              onComments: () => _showInfo(
+                context,
+                'التعليقات',
+                'افتح المنشور من الرئيسية لعرض التعليقات.',
+              ),
+            ),
+          ),
       ],
     ),
   );
@@ -882,7 +1171,14 @@ class ProfileScreen extends StatelessWidget {
                   const Text('الملف الشخصي', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
                   const Spacer(),
                   IconButton(onPressed: onEdit, icon: const Icon(Icons.edit_outlined)),
-                  IconButton(onPressed: () => _showInfo(context, 'الإعدادات', 'ستضاف إعدادات الحساب والخصوصية لاحقاً.'), icon: const Icon(Icons.menu)),
+                  IconButton(
+                    onPressed: () => _showInfo(
+                      context,
+                      'الإعدادات',
+                      'ستضاف إعدادات الحساب والخصوصية لاحقاً.',
+                    ),
+                    icon: const Icon(Icons.menu),
+                  ),
                 ],
               ),
             ),
@@ -896,7 +1192,9 @@ class ProfileScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                   gradient: const LinearGradient(colors: [darkGreen, green]),
                 ),
-                child: const Center(child: Icon(Icons.landscape, color: Colors.white54, size: 76)),
+                child: const Center(
+                  child: Icon(Icons.landscape, color: Colors.white54, size: 76),
+                ),
               ),
             ),
           ),
@@ -911,10 +1209,17 @@ class ProfileScreen extends StatelessWidget {
                     const CircleAvatar(
                       radius: 43,
                       backgroundColor: Colors.white,
-                      child: CircleAvatar(radius: 38, backgroundColor: paleGreen, child: Icon(Icons.person, color: green, size: 48)),
+                      child: CircleAvatar(
+                        radius: 38,
+                        backgroundColor: paleGreen,
+                        child: Icon(Icons.person, color: green, size: 48),
+                      ),
                     ),
                     const Spacer(),
-                    OutlinedButton(onPressed: onEdit, child: const Text('تعديل الملف')),
+                    OutlinedButton(
+                      onPressed: onEdit,
+                      child: const Text('تعديل الملف'),
+                    ),
                   ],
                 ),
               ),
@@ -931,7 +1236,12 @@ class ProfileScreen extends StatelessWidget {
                     Text(name, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
                     Text(bio, style: const TextStyle(height: 1.5)),
                     const SizedBox(height: 4),
-                    Row(children: [const Icon(Icons.location_on_outlined, color: green, size: 15), Text(location, style: const TextStyle(color: Colors.grey, fontSize: 12))]),
+                    Row(
+                      children: [
+                        const Icon(Icons.location_on_outlined, color: green, size: 15),
+                        Text(location, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                      ],
+                    ),
                     const SizedBox(height: 17),
                     Row(
                       children: [
@@ -956,7 +1266,13 @@ class ProfileScreen extends StatelessWidget {
             ),
           ),
           if (posts.isEmpty)
-            const SliverToBoxAdapter(child: EmptyState(icon: Icons.photo_library_outlined, title: 'لا توجد منشورات', message: 'عندما تنشر صورك ومغامراتك ستظهر هنا.'))
+            const SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.photo_library_outlined,
+                title: 'لا توجد منشورات',
+                message: 'عندما تنشر صورك ومغامراتك ستظهر هنا.',
+              ),
+            )
           else
             SliverPadding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -967,20 +1283,40 @@ class ProfileScreen extends StatelessWidget {
                     return InkWell(
                       onTap: () => showDialog<void>(
                         context: context,
-                        builder: (_) => Dialog(child: Padding(padding: const EdgeInsets.all(12), child: PostCard(post: post, onLike: () => onLike(post), onSave: () => onSave(post), onComments: () => onComments(post)))),
+                        builder: (_) => Dialog(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: PostCard(
+                              post: post,
+                              onLike: () => onLike(post),
+                              onSave: () => onSave(post),
+                              onComments: () => onComments(post),
+                            ),
+                          ),
+                        ),
                       ),
                       child: Container(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(10),
-                          gradient: LinearGradient(colors: [post.color, darkGreen]),
+                          gradient: LinearGradient(
+                            colors: [post.color, darkGreen],
+                          ),
                         ),
-                        child: Icon(post.isVideo ? Icons.play_arrow : Icons.landscape, color: Colors.white, size: 42),
+                        child: Icon(
+                          post.isVideo ? Icons.play_arrow : Icons.landscape,
+                          color: Colors.white,
+                          size: 42,
+                        ),
                       ),
                     );
                   },
                   childCount: posts.length,
                 ),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 5, mainAxisSpacing: 5),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  crossAxisSpacing: 5,
+                  mainAxisSpacing: 5,
+                ),
               ),
             ),
           const SliverToBoxAdapter(child: SizedBox(height: 90)),
@@ -999,7 +1335,14 @@ class _ProfileStat extends StatelessWidget {
   Widget build(BuildContext context) => Expanded(
     child: Column(
       children: [
-        Text(value, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: darkGreen)),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.bold,
+            color: darkGreen,
+          ),
+        ),
         Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
       ],
     ),
@@ -1014,7 +1357,13 @@ class ProfileEditResult {
 }
 
 class ProfileEditScreen extends StatefulWidget {
-  const ProfileEditScreen({super.key, required this.name, required this.bio, required this.location});
+  const ProfileEditScreen({
+    super.key,
+    required this.name,
+    required this.bio,
+    required this.location,
+  });
+
   final String name;
   final String bio;
   final String location;
@@ -1050,13 +1399,38 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     body: ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        const Center(child: CircleAvatar(radius: 43, backgroundColor: paleGreen, child: Icon(Icons.person, color: green, size: 48))),
+        const Center(
+          child: CircleAvatar(
+            radius: 43,
+            backgroundColor: paleGreen,
+            child: Icon(Icons.person, color: green, size: 48),
+          ),
+        ),
         const SizedBox(height: 20),
-        TextField(controller: nameController, decoration: const InputDecoration(labelText: 'الاسم', prefixIcon: Icon(Icons.person_outline))),
+        TextField(
+          controller: nameController,
+          decoration: const InputDecoration(
+            labelText: 'الاسم',
+            prefixIcon: Icon(Icons.person_outline),
+          ),
+        ),
         const SizedBox(height: 12),
-        TextField(controller: bioController, maxLines: 3, decoration: const InputDecoration(labelText: 'الوصف الشخصي', prefixIcon: Icon(Icons.description_outlined))),
+        TextField(
+          controller: bioController,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'الوصف الشخصي',
+            prefixIcon: Icon(Icons.description_outlined),
+          ),
+        ),
         const SizedBox(height: 12),
-        TextField(controller: locationController, decoration: const InputDecoration(labelText: 'الموقع', prefixIcon: Icon(Icons.location_on_outlined))),
+        TextField(
+          controller: locationController,
+          decoration: const InputDecoration(
+            labelText: 'الموقع',
+            prefixIcon: Icon(Icons.location_on_outlined),
+          ),
+        ),
         const SizedBox(height: 20),
         FilledButton(
           onPressed: () {
@@ -1064,7 +1438,15 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               _showInfo(context, 'تنبيه', 'يرجى كتابة الاسم أولاً.');
               return;
             }
-            Navigator.pop(context, ProfileEditResult(nameController.text.trim(), bioController.text.trim(), locationController.text.trim()));
+
+            Navigator.pop(
+              context,
+              ProfileEditResult(
+                nameController.text.trim(),
+                bioController.text.trim(),
+                locationController.text.trim(),
+              ),
+            );
           },
           child: const Text('حفظ التغييرات'),
         ),
@@ -1076,27 +1458,56 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 class MessagesScreen extends StatelessWidget {
   const MessagesScreen({super.key});
 
-  static const people = ['مغامر الجزائر', 'رحّالة', 'محبو التخييم', 'سارة الطبيعة', 'ياسين'];
+  static const people = [
+    'مغامر الجزائر',
+    'رحّالة',
+    'محبو التخييم',
+    'سارة الطبيعة',
+    'ياسين',
+  ];
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('الرسائل'), actions: [IconButton(onPressed: () => _showInfo(context, 'رسالة جديدة', 'ستضاف قائمة المستخدمين بعد إعداد الحسابات.'), icon: const Icon(Icons.edit_outlined))]),
+    appBar: AppBar(
+      title: const Text('الرسائل'),
+      actions: [
+        IconButton(
+          onPressed: () => _showInfo(
+            context,
+            'رسالة جديدة',
+            'ستضاف قائمة المستخدمين بعد إعداد الحسابات.',
+          ),
+          icon: const Icon(Icons.edit_outlined),
+        ),
+      ],
+    ),
     body: ListView(
       children: [
         Padding(
           padding: const EdgeInsets.all(14),
           child: TextField(
             onChanged: (_) {},
-            decoration: const InputDecoration(hintText: 'ابحث في المحادثات', prefixIcon: Icon(Icons.search)),
+            decoration: const InputDecoration(
+              hintText: 'ابحث في المحادثات',
+              prefixIcon: Icon(Icons.search),
+            ),
           ),
         ),
         for (final person in people)
           ListTile(
-            leading: const CircleAvatar(backgroundColor: paleGreen, child: Icon(Icons.person, color: green)),
+            leading: const CircleAvatar(
+              backgroundColor: paleGreen,
+              child: Icon(Icons.person, color: green),
+            ),
             title: Text(person, style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: const Text('ابدأ محادثة جديدة'),
             trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ConversationScreen(person: person))),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ConversationScreen(person: person),
+              ),
+            ),
           ),
       ],
     ),
@@ -1124,6 +1535,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void send() {
     final text = controller.text.trim();
     if (text.isEmpty) return;
+
     setState(() {
       messages.add(text);
       controller.clear();
@@ -1137,7 +1549,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
       children: [
         Expanded(
           child: messages.isEmpty
-              ? const EmptyState(icon: Icons.chat_bubble_outline, title: 'ابدأ المحادثة', message: 'اكتب أول رسالة هنا. الرسائل الحالية تجريبية على هذا الجهاز.')
+              ? const EmptyState(
+                  icon: Icons.chat_bubble_outline,
+                  title: 'ابدأ المحادثة',
+                  message: 'اكتب أول رسالة هنا. الرسائل الحالية تجريبية على هذا الجهاز.',
+                )
               : ListView(
                   padding: const EdgeInsets.all(14),
                   children: messages.map((message) => Align(
@@ -1145,7 +1561,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     child: Container(
                       margin: const EdgeInsets.symmetric(vertical: 5),
                       padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: paleGreen, borderRadius: BorderRadius.circular(15)),
+                      decoration: BoxDecoration(
+                        color: paleGreen,
+                        borderRadius: BorderRadius.circular(15),
+                      ),
                       child: Text(message),
                     ),
                   )).toList(),
@@ -1156,9 +1575,21 @@ class _ConversationScreenState extends State<ConversationScreen> {
             padding: const EdgeInsets.all(10),
             child: Row(
               children: [
-                Expanded(child: TextField(controller: controller, onSubmitted: (_) => send(), decoration: const InputDecoration(hintText: 'اكتب رسالة...'))),
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    onSubmitted: (_) => send(),
+                    decoration: const InputDecoration(hintText: 'اكتب رسالة...'),
+                  ),
+                ),
                 const SizedBox(width: 7),
-                CircleAvatar(backgroundColor: green, child: IconButton(onPressed: send, icon: const Icon(Icons.send, color: Colors.white))),
+                CircleAvatar(
+                  backgroundColor: green,
+                  child: IconButton(
+                    onPressed: send,
+                    icon: const Icon(Icons.send, color: Colors.white),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1193,40 +1624,79 @@ class _CreatePostSheetState extends State<CreatePostSheet> {
     padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
     child: Container(
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 22),
-      decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(25))),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(25)),
+      ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('إنشاء منشور جديد', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+            const Text(
+              'إنشاء منشور جديد',
+              style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 13),
             Container(
               height: 105,
-              decoration: BoxDecoration(color: paleGreen, borderRadius: BorderRadius.circular(16)),
+              decoration: BoxDecoration(
+                color: paleGreen,
+                borderRadius: BorderRadius.circular(16),
+              ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(isVideo ? Icons.video_library_outlined : Icons.add_photo_alternate_outlined, color: green, size: 32),
+                  Icon(
+                    isVideo
+                        ? Icons.video_library_outlined
+                        : Icons.add_photo_alternate_outlined,
+                    color: green,
+                    size: 32,
+                  ),
                   const SizedBox(height: 5),
                   const Text('منطقة إضافة الصورة أو الفيديو'),
-                  const Text('سيتم تفعيل اختيار الوسائط بعد إضافة الحزم المطلوبة', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                  const Text(
+                    'سيتم تفعيل اختيار الوسائط بعد إضافة الحزم المطلوبة',
+                    style: TextStyle(fontSize: 10, color: Colors.grey),
+                  ),
                 ],
               ),
             ),
             const SizedBox(height: 12),
             SegmentedButton<bool>(
               segments: const [
-                ButtonSegment(value: false, label: Text('صورة'), icon: Icon(Icons.image_outlined)),
-                ButtonSegment(value: true, label: Text('فيديو'), icon: Icon(Icons.videocam_outlined)),
+                ButtonSegment(
+                  value: false,
+                  label: Text('صورة'),
+                  icon: Icon(Icons.image_outlined),
+                ),
+                ButtonSegment(
+                  value: true,
+                  label: Text('فيديو'),
+                  icon: Icon(Icons.videocam_outlined),
+                ),
               ],
               selected: {isVideo},
-              onSelectionChanged: (value) => setState(() => isVideo = value.first),
+              onSelectionChanged: (value) =>
+                  setState(() => isVideo = value.first),
             ),
             const SizedBox(height: 12),
-            TextField(controller: captionController, maxLines: 3, decoration: const InputDecoration(hintText: 'اكتب وصفاً لمغامرتك...')),
+            TextField(
+              controller: captionController,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                hintText: 'اكتب وصفاً لمغامرتك...',
+              ),
+            ),
             const SizedBox(height: 10),
-            TextField(controller: locationController, decoration: const InputDecoration(hintText: 'الموقع أو الولاية', prefixIcon: Icon(Icons.location_on_outlined))),
+            TextField(
+              controller: locationController,
+              decoration: const InputDecoration(
+                hintText: 'الموقع أو الولاية',
+                prefixIcon: Icon(Icons.location_on_outlined),
+              ),
+            ),
             const SizedBox(height: 14),
             FilledButton(
               onPressed: () {
@@ -1234,7 +1704,12 @@ class _CreatePostSheetState extends State<CreatePostSheet> {
                   _showInfo(context, 'المنشور فارغ', 'اكتب وصفاً قبل النشر.');
                   return;
                 }
-                widget.onPublish(captionController.text, locationController.text, isVideo);
+
+                widget.onPublish(
+                  captionController.text,
+                  locationController.text,
+                  isVideo,
+                );
                 Navigator.pop(context);
               },
               child: const Text('نشر'),
@@ -1247,7 +1722,12 @@ class _CreatePostSheetState extends State<CreatePostSheet> {
 }
 
 class CommentsSheet extends StatefulWidget {
-  const CommentsSheet({super.key, required this.post, required this.onChanged});
+  const CommentsSheet({
+    super.key,
+    required this.post,
+    required this.onChanged,
+  });
+
   final CampPost post;
   final VoidCallback onChanged;
 
@@ -1269,19 +1749,35 @@ class _CommentsSheetState extends State<CommentsSheet> {
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
     child: Container(
-      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * .72),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * .72,
+      ),
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 15),
-      decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       child: Column(
         children: [
-          const Text('التعليقات', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          const Text(
+            'التعليقات',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: 12),
           Expanded(
             child: comments.isEmpty
-                ? const Center(child: Text('كن أول من يعلّق على هذا المنشور', style: TextStyle(color: Colors.grey)))
+                ? const Center(
+                    child: Text(
+                      'كن أول من يعلّق على هذا المنشور',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  )
                 : ListView(
                     children: comments.map((comment) => ListTile(
-                      leading: const CircleAvatar(backgroundColor: paleGreen, child: Icon(Icons.person, color: green)),
+                      leading: const CircleAvatar(
+                        backgroundColor: paleGreen,
+                        child: Icon(Icons.person, color: green),
+                      ),
                       title: const Text('مستخدم Camplite'),
                       subtitle: Text(comment),
                     )).toList(),
@@ -1289,15 +1785,22 @@ class _CommentsSheetState extends State<CommentsSheet> {
           ),
           Row(
             children: [
-              Expanded(child: TextField(controller: controller, decoration: const InputDecoration(hintText: 'اكتب تعليقاً...'))),
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  decoration: const InputDecoration(hintText: 'اكتب تعليقاً...'),
+                ),
+              ),
               IconButton(
                 onPressed: () {
                   if (controller.text.trim().isEmpty) return;
+
                   setState(() {
                     comments.add(controller.text.trim());
                     widget.post.comments++;
                     controller.clear();
                   });
+
                   widget.onChanged();
                 },
                 icon: const Icon(Icons.send, color: green),
@@ -1311,7 +1814,13 @@ class _CommentsSheetState extends State<CommentsSheet> {
 }
 
 class EmptyState extends StatelessWidget {
-  const EmptyState({super.key, required this.icon, required this.title, required this.message});
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+  });
+
   final IconData icon;
   final String title;
   final String message;
@@ -1325,7 +1834,11 @@ class EmptyState extends StatelessWidget {
         const SizedBox(height: 12),
         Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
         const SizedBox(height: 5),
-        Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.grey, height: 1.4)),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.grey, height: 1.4),
+        ),
       ],
     ),
   );
@@ -1337,7 +1850,12 @@ void _showInfo(BuildContext context, String title, String message) {
     builder: (context) => AlertDialog(
       title: Text(title),
       content: Text(message),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسناً'))],
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('حسناً'),
+        ),
+      ],
     ),
   );
 }
