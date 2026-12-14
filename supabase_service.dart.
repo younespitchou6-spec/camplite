@@ -1,0 +1,39 @@
+
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
+class SupabaseService {
+  static const String functionUrl =
+      'https://xfccgsqsxwqzaghdygdf.supabase.co/functions/v1/rapid-responder';
+
+  static Future<Map<String, dynamic>> sendRequest({
+    required Map<String, dynamic> body,
+  }) async {
+    final uri = Uri.parse(functionUrl);
+
+    try {
+      final response = await http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 30));
+
+      final data = jsonDecode(response.body);
+
+      if (response.statusCode >= 200 &&
+          response.statusCode < 300) {
+        return Map<String, dynamic>.from(data);
+      }
+
+      throw Exception(
+        'Supabase error: ${response.statusCode} - ${response.body}',
+      );
+    } catch (e) {
+      throw Exception('Connection failed: $e');
+    }
+  }
+}
