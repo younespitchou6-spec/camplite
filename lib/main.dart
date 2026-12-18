@@ -52,7 +52,157 @@ class CampliteApp extends StatelessWidget {
         textDirection: TextDirection.rtl,
         child: child ?? const SizedBox.shrink(),
       ),
-      home: const CampliteShell(),
+      
+    );home: const SplashScreen(),
+  }
+}
+
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
+
+  late AnimationController controller;
+  late Animation<double> fadeAnimation;
+  late Animation<double> scaleAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+
+    controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    );
+
+    fadeAnimation = CurvedAnimation(
+      parent: controller,
+      curve: Curves.easeIn,
+    );
+
+    scaleAnimation = Tween<double>(
+      begin: 0.75,
+      end: 1,
+    ).animate(
+      CurvedAnimation(
+        parent: controller,
+        curve: Curves.easeOutBack,
+      ),
+    );
+
+    controller.forward();
+
+    Future.delayed(const Duration(seconds: 4), () {
+      if (!mounted) return;
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const CampliteShell(),
+        ),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFFFFFFF),
+              Color(0xFFF0F7F1),
+              Color(0xFFE2F0E5),
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+
+              const Spacer(),
+
+              FadeTransition(
+                opacity: fadeAnimation,
+                child: ScaleTransition(
+                  scale: scaleAnimation,
+                  child: Image.asset(
+                    'assets/images/camplite_logo.png',
+                    width: 310,
+                    height: 310,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 18),
+
+              const Text(
+                'اكتشف الجزائر... وعش المغامرة',
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                  color: Color(0xFF123D2B),
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              const Text(
+                'رحلتك، مغامرتك، وذكرياتك تبدأ هنا',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF55836A),
+                ),
+              ),
+
+              const Spacer(),
+
+              const SizedBox(
+                width: 90,
+                child: LinearProgressIndicator(
+                  backgroundColor: Color(0xFFD6E8DA),
+                  color: Color(0xFF247A55),
+                  minHeight: 4,
+                  borderRadius: BorderRadius.all(
+                    Radius.circular(10),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 18),
+
+              const Text(
+                'CAMPLITE',
+                style: TextStyle(
+                  fontSize: 12,
+                  letterSpacing: 4,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF247A55),
+                ),
+              ),
+
+              const SizedBox(height: 25),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
