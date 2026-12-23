@@ -1,15 +1,23 @@
-
+import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:record/record.dart';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:path_provider/path_provider.dart';
+
 import 'firebase_options.dart';
 
 // ==========================================
@@ -39,11 +47,33 @@ const Color pageBg = Color(0xFFF5F7F5);
 const Color orange = Color(0xFFE58A43);
 
 // ==========================================
-// 3. خدمات تسجيل الدخول
+// 3. أدوات مساعدة
+// ==========================================
+
+void showAppMessage(BuildContext context, String message) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(message)),
+  );
+}
+
+String currentUserName(User user) {
+  return user.displayName ??
+      user.email?.split('@').first ??
+      'مستخدم Camplite';
+}
+
+String makeChatId(String first, String second) {
+  final ids = [first, second]..sort();
+  return '${ids[0]}_${ids[1]}';
+}
+
+// ==========================================
+// 4. خدمة تسجيل الدخول
 // ==========================================
 
 class AuthService {
   final FirebaseAuth auth = FirebaseAuth.instance;
+  final FirebaseFirestore db = FirebaseFirestore.instance;
 
   Stream<User?> get authChanges => auth.authStateChanges();
 
@@ -69,14 +99,14 @@ class AuthService {
       password: password,
     );
 
-    await result.user!.updateDisplayName(name.trim());
+    final user = result.user!;
 
-    await FirebaseFirestore.instance
-        .collection('users')
-        .doc(result.user!.uid)
-        .set({
-      'uid': result.user!.uid,
+    await user.updateDisplayName(name.trim());
+
+    await db.collection('users').doc(user.uid).set({
+      'uid': user.uid,
       'name': name.trim(),
+      'nameLower': name.trim().toLowerCase(),
       'email': email.trim(),
       'bio': 'أحب الطبيعة والمغامرات والتخييم 🌿',
       'location': 'الجزائر',
@@ -101,12 +131,10 @@ class AuthService {
 
     final user = result.user!;
 
-    await FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .set({
+    await db.collection('users').doc(user.uid).set({
       'uid': user.uid,
       'name': user.displayName ?? 'مستخدم Camplite',
+      'nameLower': (user.displayName ?? '').toLowerCase(),
       'email': user.email ?? '',
       'photoUrl': user.photoURL ?? '',
       'bio': 'أحب الطبيعة والمغامرات والتخييم 🌿',
@@ -118,13 +146,74 @@ class AuthService {
   }
 
   Future<void> logout() async {
-    await GoogleSignIn.instance.signOut();
+    try {
+      await GoogleSignIn.instance.signOut();
+    } catch (_) {}
+
     await auth.signOut();
   }
 }
 
 // ==========================================
-// 4. خدمة رفع الصور والفيديوهات
+// 5. خدمة المستخدمين
+// ==========================================
+
+class UserService {
+  final FirebaseFirestore db = FirebaseFirestore.instance;
+
+  Future<Map<String, dynamic>?> getUser(String uid) async {
+    final doc = await db.collection('users').doc(uid).get();
+
+    return doc.data();
+  }
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> searchUsers(
+    String query,
+  ) {
+    final value = query.trim().toLowerCase();
+
+    if (value.isEmpty) {
+      return db.collection('users').limit(0).snapshots();
+    }
+
+    return db.collection('users')
+        .orderBy('nameLower')
+        .startAt([value])
+        .endAt(['$value\uf8ff'])
+        .limit(20)
+        .snapshots();
+  }
+
+  Future<void> updateProfile({
+    required String name,
+    required String bio,
+    required String location,
+    String? photoUrl,
+  }) async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) throw Exception('يجب تسجيل الدخول');
+
+    await user.updateDisplayName(name.trim());
+
+    final data = <String, dynamic>{
+      'name': name.trim(),
+      'nameLower': name.trim().toLowerCase(),
+      'bio': bio.trim(),
+      'location': location.trim(),
+    };
+
+    if (photoUrl != null) {
+      data['photoUrl'] = photoUrl;
+      await user.updatePhotoURL(photoUrl);
+    }
+
+    await db.collection('users').doc(user.uid).update(data);
+  }
+}
+
+// ==========================================
+// 6. خدمة اختيار ورفع الصور والفيديو والصوت
 // ==========================================
 
 class MediaService {
@@ -133,7 +222,7 @@ class MediaService {
   Future<XFile?> pickImage() {
     return picker.pickImage(
       source: ImageSource.gallery,
-      imageQuality: 95,
+      imageQuality: 90,
     );
   }
 
@@ -148,20 +237,28 @@ class MediaService {
     XFile file,
     String folder,
   ) async {
-    final uid = FirebaseAuth.instance.currentUser!.uid;
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      throw Exception('يجب تسجيل الدخول أولاً');
+    }
 
     final extension = file.name.contains('.')
-        ? file.name.split('.').last
+        ? file.name.split('.').last.toLowerCase()
         : 'bin';
 
     final reference = FirebaseStorage.instance
         .ref()
-        .child('$folder/$uid/${DateTime.now().millisecondsSinceEpoch}.$extension');
+        .child('$folder/${user.uid}/${DateTime.now().microsecondsSinceEpoch}.$extension');
+
+    final contentType = folder == 'videos'
+        ? 'video/$extension'
+        : folder == 'audio'
+            ? 'audio/$extension'
+            : 'image/$extension';
 
     final metadata = SettableMetadata(
-      contentType: folder == 'videos'
-          ? 'video/$extension'
-          : 'image/$extension',
+      contentType: contentType,
     );
 
     final snapshot = await reference.putFile(
@@ -171,10 +268,43 @@ class MediaService {
 
     return snapshot.ref.getDownloadURL();
   }
+
+  Future<String> uploadMessageFile(
+    XFile file,
+    String chatId,
+    String type,
+  ) async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      throw Exception('يجب تسجيل الدخول');
+    }
+
+    final extension = file.name.contains('.')
+        ? file.name.split('.').last.toLowerCase()
+        : 'bin';
+
+    final ref = FirebaseStorage.instance
+        .ref()
+        .child('messages/$chatId/${user.uid}/${DateTime.now().microsecondsSinceEpoch}.$extension');
+
+    final contentType = type == 'video'
+        ? 'video/$extension'
+        : type == 'audio'
+            ? 'audio/$extension'
+            : 'image/$extension';
+
+    final snapshot = await ref.putFile(
+      File(file.path),
+      SettableMetadata(contentType: contentType),
+    );
+
+    return snapshot.ref.getDownloadURL();
+  }
 }
 
 // ==========================================
-// 5. نموذج المنشور
+// 7. نموذج المنشور
 // ==========================================
 
 class CampPost {
@@ -218,14 +348,14 @@ class CampPost {
       mediaUrl: data['mediaUrl'] ?? '',
       mediaType: data['mediaType'] ?? 'image',
       userPhoto: data['userPhoto'] ?? '',
-      likes: data['likes'] ?? 0,
-      comments: data['comments'] ?? 0,
+      likes: (data['likes'] as num?)?.toInt() ?? 0,
+      comments: (data['comments'] as num?)?.toInt() ?? 0,
     );
   }
 }
 
 // ==========================================
-// 6. خدمة المنشورات والحفظ
+// 8. خدمة المنشورات
 // ==========================================
 
 class PostService {
@@ -239,6 +369,8 @@ class PostService {
     required String location,
     required String mediaUrl,
     required String mediaType,
+    String? username,
+    String? userPhoto,
   }) async {
     final user = FirebaseAuth.instance.currentUser;
 
@@ -248,8 +380,8 @@ class PostService {
 
     await posts.add({
       'userId': user.uid,
-      'username': user.displayName ?? 'مستخدم Camplite',
-      'userPhoto': user.photoURL ?? '',
+      'username': username ?? currentUserName(user),
+      'userPhoto': userPhoto ?? user.photoURL ?? '',
       'caption': caption.trim(),
       'location': location.trim().isEmpty
           ? 'الجزائر'
@@ -272,11 +404,13 @@ class PostService {
   }
 
   Future<void> toggleSave(CampPost post) async {
-    final uid = FirebaseAuth.instance.currentUser!.uid;
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) throw Exception('يجب تسجيل الدخول');
 
     final reference = db
         .collection('users')
-        .doc(uid)
+        .doc(user.uid)
         .collection('saved')
         .doc(post.id);
 
@@ -290,6 +424,19 @@ class PostService {
         'savedAt': FieldValue.serverTimestamp(),
       });
     }
+  }
+
+  Future<bool> isSaved(String postId) async {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+
+    final doc = await db
+        .collection('users')
+        .doc(uid)
+        .collection('saved')
+        .doc(postId)
+        .get();
+
+    return doc.exists;
   }
 
   Stream<List<CampPost>> getSavedPosts() {
@@ -315,36 +462,24 @@ class PostService {
     });
   }
 
-  Future<bool> isSaved(String postId) async {
-    final uid = FirebaseAuth.instance.currentUser!.uid;
-
-    final doc = await db
-        .collection('users')
-        .doc(uid)
-        .collection('saved')
-        .doc(postId)
-        .get();
-
-    return doc.exists;
-  }
-
   Future<void> toggleLike(CampPost post) async {
     final uid = FirebaseAuth.instance.currentUser!.uid;
 
-    final ref = posts.doc(post.id);
-    final likeRef = ref.collection('likes').doc(uid);
+    final postRef = posts.doc(post.id);
+    final likeRef = postRef.collection('likes').doc(uid);
 
     await db.runTransaction((transaction) async {
       final like = await transaction.get(likeRef);
-      final postDoc = await transaction.get(ref);
+      final postDoc = await transaction.get(postRef);
 
       if (!postDoc.exists) return;
 
-      final count = (postDoc.data()?['likes'] ?? 0) as int;
+      final count =
+          (postDoc.data()?['likes'] as num?)?.toInt() ?? 0;
 
       if (like.exists) {
         transaction.delete(likeRef);
-        transaction.update(ref, {
+        transaction.update(postRef, {
           'likes': count > 0 ? count - 1 : 0,
         });
       } else {
@@ -352,7 +487,8 @@ class PostService {
           'userId': uid,
           'createdAt': FieldValue.serverTimestamp(),
         });
-        transaction.update(ref, {
+
+        transaction.update(postRef, {
           'likes': count + 1,
         });
       }
@@ -361,7 +497,284 @@ class PostService {
 }
 
 // ==========================================
-// 7. التطبيق الرئيسي
+// 9. نموذج الرسالة
+// ==========================================
+
+class ChatMessage {
+  ChatMessage({
+    required this.id,
+    required this.senderId,
+    required this.type,
+    required this.text,
+    required this.mediaUrl,
+    required this.status,
+    required this.createdAt,
+    this.latitude,
+    this.longitude,
+  });
+
+  final String id;
+  final String senderId;
+  final String type;
+  final String text;
+  final String mediaUrl;
+  final String status;
+  final DateTime? createdAt;
+  final double? latitude;
+  final double? longitude;
+
+  factory ChatMessage.fromDocument(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    final data = doc.data() ?? {};
+
+    return ChatMessage(
+      id: doc.id,
+      senderId: data['senderId'] ?? '',
+      type: data['type'] ?? 'text',
+      text: data['text'] ?? '',
+      mediaUrl: data['mediaUrl'] ?? '',
+      status: data['status'] ?? 'sent',
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      latitude: (data['latitude'] as num?)?.toDouble(),
+      longitude: (data['longitude'] as num?)?.toDouble(),
+    );
+  }
+}
+
+// ==========================================
+// 10. خدمة الرسائل الحقيقية
+// ==========================================
+
+class MessageService {
+  final FirebaseFirestore db = FirebaseFirestore.instance;
+
+  User get user {
+    final value = FirebaseAuth.instance.currentUser;
+    if (value == null) throw Exception('يجب تسجيل الدخول');
+    return value;
+  }
+
+  CollectionReference<Map<String, dynamic>> get conversations =>
+      db.collection('conversations');
+
+  String chatId(String otherUserId) {
+    return makeChatId(user.uid, otherUserId);
+  }
+
+  DocumentReference<Map<String, dynamic>> conversationRef(
+    String otherUserId,
+  ) {
+    return conversations.doc(chatId(otherUserId));
+  }
+
+  CollectionReference<Map<String, dynamic>> messagesRef(
+    String otherUserId,
+  ) {
+    return conversationRef(otherUserId).collection('messages');
+  }
+
+  Future<bool> isBlocked(String otherUserId) async {
+    final doc = await db
+        .collection('users')
+        .doc(otherUserId)
+        .collection('blocked')
+        .doc(user.uid)
+        .get();
+
+    final iBlocked = await db
+        .collection('users')
+        .doc(user.uid)
+        .collection('blocked')
+        .doc(otherUserId)
+        .get();
+
+    return doc.exists || iBlocked.exists;
+  }
+
+  Future<void> sendMessage({
+    required String otherUserId,
+    required String otherName,
+    required String otherPhoto,
+    required String type,
+    String text = '',
+    String mediaUrl = '',
+    double? latitude,
+    double? longitude,
+  }) async {
+    if (otherUserId == user.uid) {
+      throw Exception('لا يمكنك مراسلة نفسك');
+    }
+
+    if (await isBlocked(otherUserId)) {
+      throw Exception('لا يمكن إرسال الرسالة بسبب الحظر');
+    }
+
+    final id = chatId(otherUserId);
+    final conversation = conversations.doc(id);
+
+    final batch = db.batch();
+
+    final message = messagesRef(otherUserId).doc();
+
+    final lastText = type == 'text'
+        ? text
+        : type == 'image'
+            ? '📷 صورة'
+            : type == 'video'
+                ? '🎬 فيديو'
+                : type == 'audio'
+                    ? '🎤 رسالة صوتية'
+                    : '📍 الموقع';
+
+    batch.set(conversation, {
+      'participants': [user.uid, otherUserId],
+      'userNames': {
+        user.uid: currentUserName(user),
+        otherUserId: otherName,
+      },
+      'userPhotos': {
+        user.uid: user.photoURL ?? '',
+        otherUserId: otherPhoto,
+      },
+      'lastMessage': lastText,
+      'lastSenderId': user.uid,
+      'lastMessageAt': FieldValue.serverTimestamp(),
+      'unread_$otherUserId': FieldValue.increment(1),
+      'unread_${user.uid}': 0,
+    }, SetOptions(merge: true));
+
+    batch.set(message, {
+      'senderId': user.uid,
+      'receiverId': otherUserId,
+      'type': type,
+      'text': text,
+      'mediaUrl': mediaUrl,
+      'latitude': latitude,
+      'longitude': longitude,
+      'status': 'sent',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    await batch.commit();
+  }
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> getInbox() {
+    return conversations
+        .where('participants', arrayContains: user.uid)
+        .orderBy('lastMessageAt', descending: true)
+        .snapshots();
+  }
+
+  Stream<List<ChatMessage>> getMessages(String otherUserId) {
+    return messagesRef(otherUserId)
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snapshot) => snapshot.docs
+            .map((doc) => ChatMessage.fromDocument(doc))
+            .toList());
+  }
+
+  Future<void> markDelivered(String otherUserId) async {
+    final snapshot = await messagesRef(otherUserId)
+        .where('receiverId', isEqualTo: user.uid)
+        .where('status', isEqualTo: 'sent')
+        .get();
+
+    final batch = db.batch();
+
+    for (final doc in snapshot.docs) {
+      batch.update(doc.reference, {'status': 'delivered'});
+    }
+
+    await batch.commit();
+  }
+
+  Future<void> markRead(String otherUserId) async {
+    final snapshot = await messagesRef(otherUserId)
+        .where('receiverId', isEqualTo: user.uid)
+        .where('status', whereIn: ['sent', 'delivered'])
+        .get();
+
+    final batch = db.batch();
+
+    for (final doc in snapshot.docs) {
+      batch.update(doc.reference, {'status': 'read'});
+    }
+
+    batch.set(conversationRef(otherUserId), {
+      'unread_${user.uid}': 0,
+    }, SetOptions(merge: true));
+
+    await batch.commit();
+  }
+
+  Future<void> blockUser(String otherUserId) async {
+    await db
+        .collection('users')
+        .doc(user.uid)
+        .collection('blocked')
+        .doc(otherUserId)
+        .set({
+      'blockedUserId': otherUserId,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> unblockUser(String otherUserId) async {
+    await db
+        .collection('users')
+        .doc(user.uid)
+        .collection('blocked')
+        .doc(otherUserId)
+        .delete();
+  }
+
+  Future<bool> hasBlocked(String otherUserId) async {
+    final doc = await db
+        .collection('users')
+        .doc(user.uid)
+        .collection('blocked')
+        .doc(otherUserId)
+        .get();
+
+    return doc.exists;
+  }
+}
+
+// ==========================================
+// 11. الموقع الجغرافي
+// ==========================================
+
+class LocationService {
+  Future<Position> getCurrentPosition() async {
+    final enabled = await Geolocator.isLocationServiceEnabled();
+
+    if (!enabled) {
+      throw Exception('يرجى تشغيل خدمة الموقع');
+    }
+
+    var permission = await Geolocator.checkPermission();
+
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      throw Exception('لم يتم السماح بالوصول إلى الموقع');
+    }
+
+    return Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+      ),
+    );
+  }
+}
+
+// ==========================================
+// 12. إعدادات التطبيق الرئيسية
 // ==========================================
 
 class CampliteApp extends StatelessWidget {
@@ -400,7 +813,7 @@ class CampliteApp extends StatelessWidget {
 }
 
 // ==========================================
-// 8. التحقق من حالة الحساب
+// 13. التحقق من الحساب
 // ==========================================
 
 class AuthGate extends StatelessWidget {
@@ -420,7 +833,7 @@ class AuthGate extends StatelessWidget {
         }
 
         if (snapshot.hasData) {
-          return const SplashScreen();
+          return const CampliteShell();
         }
 
         return const LoginScreen();
@@ -430,7 +843,7 @@ class AuthGate extends StatelessWidget {
 }
 
 // ==========================================
-// 9. شاشة تسجيل الدخول وإنشاء الحساب
+// 14. تسجيل الدخول وإنشاء الحساب
 // ==========================================
 
 class LoginScreen extends StatefulWidget {
@@ -458,9 +871,13 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> performLogin() async {
-    if (email.text.trim().isEmpty ||
-        password.text.isEmpty) {
-      showMessage('أدخل البريد الإلكتروني وكلمة المرور');
+    if (email.text.trim().isEmpty || password.text.isEmpty) {
+      showAppMessage(context, 'أدخل البريد الإلكتروني وكلمة المرور');
+      return;
+    }
+
+    if (isRegister && name.text.trim().isEmpty) {
+      showAppMessage(context, 'أدخل اسمك');
       return;
     }
 
@@ -468,10 +885,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
     try {
       if (isRegister) {
-        if (name.text.trim().isEmpty) {
-          throw Exception('أدخل اسمك');
-        }
-
         await AuthService().register(
           name.text,
           email.text,
@@ -484,9 +897,9 @@ class _LoginScreenState extends State<LoginScreen> {
         );
       }
     } on FirebaseAuthException catch (e) {
-      showMessage(e.message ?? 'تعذر تسجيل الدخول');
+      showAppMessage(context, e.message ?? 'تعذر تسجيل الدخول');
     } catch (e) {
-      showMessage(e.toString().replaceFirst('Exception: ', ''));
+      showAppMessage(context, '$e');
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -498,22 +911,14 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await AuthService().loginWithGoogle();
     } on FirebaseAuthException catch (e) {
-      showMessage(e.message ?? 'فشل تسجيل الدخول بواسطة Google');
+      showAppMessage(context, e.message ?? 'فشل تسجيل Google');
     } on PlatformException catch (e) {
-      showMessage(e.message ?? 'تعذر الاتصال بحساب Google');
+      showAppMessage(context, e.message ?? 'تعذر الاتصال بـ Google');
     } catch (e) {
-      showMessage('تعذر تسجيل الدخول بواسطة Google: $e');
+      showAppMessage(context, 'تعذر تسجيل الدخول: $e');
     } finally {
       if (mounted) setState(() => loading = false);
     }
-  }
-
-  void showMessage(String message) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
   }
 
   @override
@@ -527,30 +932,23 @@ class _LoginScreenState extends State<LoginScreen> {
               children: [
                 Image.asset(
                   'assets/images/camplite_logo.png',
-                  height: 170,
+                  height: 150,
                   errorBuilder: (_, __, ___) => const Icon(
                     Icons.terrain,
                     size: 100,
                     color: green,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 15),
                 const Text(
                   'اكتشف الجزائر... وعش المغامرة',
                   style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
                     color: darkGreen,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  isRegister
-                      ? 'أنشئ حسابك وانضم إلى مجتمع Camplite'
-                      : 'مرحباً بعودتك إلى عالم المغامرات',
-                  style: const TextStyle(color: Colors.grey),
-                ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 25),
                 if (isRegister) ...[
                   TextField(
                     controller: name,
@@ -577,13 +975,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     labelText: 'كلمة المرور',
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
-                      onPressed: () => setState(
-                        () => obscure = !obscure,
-                      ),
+                      onPressed: () {
+                        setState(() => obscure = !obscure);
+                      },
                       icon: Icon(
                         obscure
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
+                            ? Icons.visibility
+                            : Icons.visibility_off,
                       ),
                     ),
                   ),
@@ -601,14 +999,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         ? const CircularProgressIndicator(
                             color: Colors.white,
                           )
-                        : Text(
-                            isRegister
-                                ? 'إنشاء حساب'
-                                : 'تسجيل الدخول',
-                          ),
+                        : Text(isRegister ? 'إنشاء حساب' : 'تسجيل الدخول'),
                   ),
                 ),
-                const SizedBox(height: 15),
+                const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: loading ? null : googleLogin,
                   icon: const Icon(Icons.g_mobiledata, size: 30),
@@ -618,9 +1012,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => setState(
-                    () => isRegister = !isRegister,
-                  ),
+                  onPressed: loading
+                      ? null
+                      : () => setState(() => isRegister = !isRegister),
                   child: Text(
                     isRegister
                         ? 'لديك حساب؟ تسجيل الدخول'
@@ -635,128 +1029,9 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
-// =========================
-// القسم الثاني: واجهات Camplite
-// =========================
-
-class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
-
-  @override
-  State<SplashScreen> createState() => _SplashScreenState();
-}
-
-class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _fade;
-  late Animation<double> _scale;
-
-  @override
-  void initState() {
-    super.initState();
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    );
-
-    _fade = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeIn,
-    );
-
-    _scale = Tween<double>(begin: 0.75, end: 1).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
-    );
-
-    _controller.forward();
-
-    Future.delayed(const Duration(seconds: 3), () {
-      if (!mounted) return;
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (_) => const AuthGate()),
-      );
-    });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: darkGreen,
-      body: Center(
-        child: FadeTransition(
-          opacity: _fade,
-          child: ScaleTransition(
-            scale: _scale,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 130,
-                  height: 130,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(32),
-                  ),
-                  child: Image.asset(
-                    'assets/images/camplite_logo.png',
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const Icon(
-                      Icons.park,
-                      size: 80,
-                      color: green,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                const Text(
-                  'Camplite',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 34,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'اكتشف الطبيعة... وشارك مغامرتك',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 16,
-                  ),
-                ),
-                const SizedBox(height: 38),
-                const SizedBox(
-                  width: 28,
-                  height: 28,
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                    strokeWidth: 2.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// -------------------------
-// واجهة التطبيق الرئيسية
-// -------------------------
+// ==========================================
+// 15. واجهة التطبيق الرئيسية
+// ==========================================
 
 class CampliteShell extends StatefulWidget {
   const CampliteShell({super.key});
@@ -768,31 +1043,33 @@ class CampliteShell extends StatefulWidget {
 class _CampliteShellState extends State<CampliteShell> {
   int selectedTab = 0;
 
-  final List<Widget> _screens = const [
-    HomeScreen(),
-    ExploreScreen(),
-    ReelsScreen(),
-    SavedScreen(),
-    ProfileScreen(),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final screens = [
+      const HomeScreen(),
+      const ExploreScreen(),
+      const ReelsScreen(),
+      const SavedScreen(),
+      const ProfileScreen(),
+    ];
+
     return Scaffold(
       body: IndexedStack(
         index: selectedTab,
-        children: _screens,
+        children: screens,
       ),
       floatingActionButton: selectedTab == 0 || selectedTab == 1
           ? FloatingActionButton(
               backgroundColor: green,
               foregroundColor: Colors.white,
-              onPressed: () => showModalBottomSheet(
-                context: context,
-                isScrollControlled: true,
-                backgroundColor: Colors.transparent,
-                builder: (_) => const CreatePostSheet(),
-              ),
+              onPressed: () {
+                showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (_) => const CreatePostSheet(),
+                );
+              },
               child: const Icon(Icons.add_a_photo),
             )
           : null,
@@ -835,28 +1112,25 @@ class _CampliteShellState extends State<CampliteShell> {
   }
 }
 
-// -------------------------
-// الشاشة الرئيسية
-// -------------------------
+// ==========================================
+// 16. الصفحة الرئيسية
+// ==========================================
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-
     return Scaffold(
       backgroundColor: pageBg,
       appBar: AppBar(
         backgroundColor: Colors.white,
-        elevation: 0,
         title: const Text(
-          'Camplite',
+          'Camplite 🌿',
           style: TextStyle(
             color: darkGreen,
             fontWeight: FontWeight.bold,
-            fontSize: 25,
+            fontSize: 24,
           ),
         ),
         actions: [
@@ -871,6 +1145,12 @@ class HomeScreen extends StatelessWidget {
               );
             },
           ),
+          IconButton(
+            icon: const Icon(Icons.notifications_none, color: darkGreen),
+            onPressed: () {
+              showAppMessage(context, 'مرحباً بك في Camplite');
+            },
+          ),
         ],
       ),
       body: StreamBuilder<List<CampPost>>(
@@ -878,10 +1158,7 @@ class HomeScreen extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text('حدث خطأ أثناء تحميل المنشورات:\n${snapshot.error}'),
-              ),
+              child: Text('تعذر تحميل المنشورات: ${snapshot.error}'),
             );
           }
 
@@ -896,34 +1173,63 @@ class HomeScreen extends StatelessWidget {
           return RefreshIndicator(
             color: green,
             onRefresh: () async {
-              await Future.delayed(const Duration(milliseconds: 500));
+              await Future.delayed(const Duration(milliseconds: 300));
             },
             child: ListView(
-              padding: const EdgeInsets.only(bottom: 24),
+              padding: const EdgeInsets.only(bottom: 25),
               children: [
                 const StoriesSection(),
+                Container(
+                  margin: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [darkGreen, green],
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'اكتشف جمال الجزائر 🌲',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 23,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'شارك مغامراتك واكتشف أماكن جديدة',
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 18, 16, 10),
+                  padding: EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
                     'آخر المغامرات',
                     style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
+                      fontSize: 21,
                       color: darkGreen,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
+                const SizedBox(height: 10),
                 if (posts.isEmpty)
                   const Padding(
                     padding: EdgeInsets.all(35),
                     child: Column(
                       children: [
-                        Icon(Icons.terrain, size: 55, color: green),
+                        Icon(Icons.terrain, size: 60, color: green),
                         SizedBox(height: 12),
-                        Text(
-                          'لا توجد منشورات حتى الآن',
-                          style: TextStyle(fontSize: 16),
-                        ),
+                        Text('لا توجد منشورات حتى الآن'),
                         Text('كن أول من يشارك مغامرته!'),
                       ],
                     ),
@@ -939,14 +1245,14 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-// -------------------------
-// القصص
-// -------------------------
+// ==========================================
+// 17. القصص
+// ==========================================
 
 class StoriesSection extends StatelessWidget {
   const StoriesSection({super.key});
 
-  final List<String> names = const [
+  static const names = [
     'قصتك',
     'سارة',
     'ياسين',
@@ -981,7 +1287,6 @@ class StoriesSection extends StatelessWidget {
                     child: Icon(
                       index == 0 ? Icons.add : Icons.person,
                       color: green,
-                      size: 27,
                     ),
                   ),
                 ),
@@ -996,9 +1301,9 @@ class StoriesSection extends StatelessWidget {
   }
 }
 
-// -------------------------
-// بطاقة المنشور
-// -------------------------
+// ==========================================
+// 18. بطاقة المنشور
+// ==========================================
 
 class PostCard extends StatefulWidget {
   final CampPost post;
@@ -1013,32 +1318,48 @@ class _PostCardState extends State<PostCard> {
   bool busyLike = false;
   bool busySave = false;
   bool saved = false;
+  bool liked = false;
 
   @override
   void initState() {
     super.initState();
-    _checkSaved();
+    _loadState();
   }
 
-  Future<void> _checkSaved() async {
+  Future<void> _loadState() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
     try {
-      final result = await PostService().isSaved(widget.post.id);
-      if (mounted) setState(() => saved = result);
+      final results = await Future.wait([
+        PostService().isSaved(widget.post.id),
+        FirebaseFirestore.instance
+            .collection('posts')
+            .doc(widget.post.id)
+            .collection('likes')
+            .doc(user.uid)
+            .get(),
+      ]);
+
+      if (!mounted) return;
+
+      setState(() {
+        saved = results[0] as bool;
+        liked = (results[1] as DocumentSnapshot).exists;
+      });
     } catch (_) {}
   }
 
   Future<void> _like() async {
     if (busyLike) return;
+
     setState(() => busyLike = true);
 
     try {
       await PostService().toggleLike(widget.post);
+      if (mounted) setState(() => liked = !liked);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر تسجيل الإعجاب: $e')),
-        );
-      }
+      if (mounted) showAppMessage(context, 'تعذر تسجيل الإعجاب: $e');
     } finally {
       if (mounted) setState(() => busyLike = false);
     }
@@ -1046,25 +1367,86 @@ class _PostCardState extends State<PostCard> {
 
   Future<void> _save() async {
     if (busySave) return;
+
     setState(() => busySave = true);
 
     try {
       await PostService().toggleSave(widget.post);
       if (mounted) setState(() => saved = !saved);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر حفظ المنشور: $e')),
-        );
-      }
+      if (mounted) showAppMessage(context, 'تعذر الحفظ: $e');
     } finally {
       if (mounted) setState(() => busySave = false);
+    }
+  }
+
+  Future<void> _share() async {
+    final url = widget.post.mediaUrl;
+
+    if (url.isEmpty) {
+      showAppMessage(context, 'لا يوجد رابط للوسائط');
+      return;
+    }
+
+    await Clipboard.setData(ClipboardData(text: url));
+    if (mounted) {
+      showAppMessage(context, 'تم نسخ رابط المنشور');
+    }
+  }
+
+  Future<void> _deletePost() async {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user?.uid != widget.post.userId) {
+      showAppMessage(context, 'لا يمكنك حذف منشور شخص آخر');
+      return;
+    }
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('حذف المنشور'),
+        content: const Text('هل تريد حذف هذا المنشور نهائياً؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('posts')
+          .doc(widget.post.id)
+          .delete();
+
+      if (widget.post.mediaUrl.isNotEmpty) {
+        try {
+          await FirebaseStorage.instance
+              .refFromURL(widget.post.mediaUrl)
+              .delete();
+        } catch (_) {}
+      }
+
+      if (mounted) showAppMessage(context, 'تم حذف المنشور');
+    } catch (e) {
+      if (mounted) showAppMessage(context, 'تعذر الحذف: $e');
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final post = widget.post;
+    final user = FirebaseAuth.instance.currentUser;
+    final mine = user?.uid == post.userId;
 
     return Card(
       margin: const EdgeInsets.fromLTRB(10, 6, 10, 12),
@@ -1078,9 +1460,14 @@ class _PostCardState extends State<PostCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ListTile(
-            leading: const CircleAvatar(
+            leading: CircleAvatar(
               backgroundColor: paleGreen,
-              child: Icon(Icons.person, color: green),
+              backgroundImage: post.userPhoto.isNotEmpty
+                  ? NetworkImage(post.userPhoto)
+                  : null,
+              child: post.userPhoto.isEmpty
+                  ? const Icon(Icons.person, color: green)
+                  : null,
             ),
             title: Text(
               post.username,
@@ -1089,24 +1476,45 @@ class _PostCardState extends State<PostCard> {
             subtitle: Row(
               children: [
                 const Icon(Icons.location_on, size: 14, color: green),
-                const SizedBox(width: 3),
                 Expanded(child: Text(post.location)),
               ],
             ),
-            trailing: IconButton(
-              icon: const Icon(Icons.more_horiz),
-              onPressed: () {},
+            trailing: PopupMenuButton<String>(
+              onSelected: (value) {
+                if (value == 'delete') _deletePost();
+                if (value == 'share') _share();
+                if (value == 'report') {
+                  showAppMessage(context, 'تم تسجيل طلب الإبلاغ');
+                }
+              },
+              itemBuilder: (_) => [
+                if (mine)
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Text('حذف المنشور'),
+                  ),
+                const PopupMenuItem(
+                  value: 'share',
+                  child: Text('نسخ رابط المنشور'),
+                ),
+                const PopupMenuItem(
+                  value: 'report',
+                  child: Text('إبلاغ'),
+                ),
+              ],
             ),
           ),
           PostMedia(post: post),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             child: Row(
               children: [
                 IconButton(
                   onPressed: busyLike ? null : _like,
-                  icon: const Icon(Icons.favorite_border),
-                  color: Colors.red,
+                  icon: Icon(
+                    liked ? Icons.favorite : Icons.favorite_border,
+                    color: Colors.red,
+                  ),
                 ),
                 Text('${post.likes}'),
                 IconButton(
@@ -1118,10 +1526,16 @@ class _PostCardState extends State<PostCard> {
                       ),
                     );
                   },
-                  icon: const Icon(Icons.mode_comment_outlined),
-                  color: darkGreen,
+                  icon: const Icon(
+                    Icons.mode_comment_outlined,
+                    color: darkGreen,
+                  ),
                 ),
                 Text('${post.comments}'),
+                IconButton(
+                  onPressed: _share,
+                  icon: const Icon(Icons.share_outlined),
+                ),
                 const Spacer(),
                 IconButton(
                   onPressed: busySave ? null : _save,
@@ -1153,9 +1567,9 @@ class _PostCardState extends State<PostCard> {
   }
 }
 
-// -------------------------
-// عرض الصورة أو الفيديو
-// -------------------------
+// ==========================================
+// 19. عرض الصورة أو الفيديو
+// ==========================================
 
 class PostMedia extends StatelessWidget {
   final CampPost post;
@@ -1189,16 +1603,17 @@ class PostMedia extends StatelessWidget {
             child: CircularProgressIndicator(color: green),
           );
         },
-        errorBuilder: (_, __, ___) => Container(
-          color: paleGreen,
-          child: const Center(
-            child: Icon(Icons.broken_image, size: 50, color: green),
-          ),
+        errorBuilder: (_, __, ___) => const Center(
+          child: Icon(Icons.broken_image, size: 50, color: green),
         ),
       ),
     );
   }
 }
+
+// ==========================================
+// 20. مشغل الفيديو
+// ==========================================
 
 class NetworkVideoPlayer extends StatefulWidget {
   final String url;
@@ -1225,9 +1640,12 @@ class _NetworkVideoPlayerState extends State<NetworkVideoPlayer> {
       final video = VideoPlayerController.networkUrl(
         Uri.parse(widget.url),
       );
+
       controller = video;
       await video.initialize();
+
       if (!mounted) return;
+
       setState(() => initialized = true);
     } catch (_) {
       if (mounted) setState(() => failed = true);
@@ -1305,9 +1723,9 @@ class _NetworkVideoPlayerState extends State<NetworkVideoPlayer> {
   }
 }
 
-// -------------------------
-// الاستكشاف
-// -------------------------
+// ==========================================
+// 21. الوجهات الجزائرية
+// ==========================================
 
 class Destination {
   final String name;
@@ -1329,49 +1747,49 @@ const List<Destination> destinations = [
   Destination(
     name: 'غابة أكفادو',
     region: 'بجاية',
-    description: 'غابة جبلية جميلة ومساحات طبيعية مناسبة للمغامرات.',
+    description: 'غابة جبلية جميلة لمحبي الطبيعة والمغامرات.',
     category: 'الغابات',
     searchName: 'غابة أكفادو بجاية الجزائر',
   ),
   Destination(
     name: 'غابة الشريعة',
     region: 'البليدة',
-    description: 'مناظر جبلية وغابات وأجواء رائعة لمحبي الطبيعة.',
+    description: 'مناظر جبلية وغابات وأجواء رائعة.',
     category: 'الغابات',
     searchName: 'غابة الشريعة البليدة الجزائر',
   ),
   Destination(
     name: 'جبال جرجرة',
     region: 'تيزي وزو',
-    description: 'وجهة لمحبي المشي الجبلي والمناظر الطبيعية.',
+    description: 'وجهة لمحبي المشي الجبلي.',
     category: 'الجبال',
     searchName: 'جبال جرجرة تيزي وزو الجزائر',
   ),
   Destination(
     name: 'طاسيلي ناجر',
     region: 'إليزي',
-    description: 'تضاريس صحراوية مميزة ومناظر طبيعية استثنائية.',
+    description: 'تضاريس صحراوية ومناظر استثنائية.',
     category: 'الجبال',
     searchName: 'طاسيلي ناجر إليزي الجزائر',
   ),
   Destination(
     name: 'زيامة منصورية',
     region: 'جيجل',
-    description: 'ساحل جميل ومياه البحر ومناظر خلابة.',
+    description: 'ساحل جميل ومياه البحر.',
     category: 'الشواطئ',
     searchName: 'زيامة منصورية جيجل الجزائر',
   ),
   Destination(
     name: 'شاطئ القالة',
     region: 'الطارف',
-    description: 'منطقة ساحلية طبيعية لمحبي البحر والاستكشاف.',
+    description: 'منطقة ساحلية لمحبي البحر.',
     category: 'الشواطئ',
     searchName: 'شاطئ القالة الطارف الجزائر',
   ),
   Destination(
     name: 'أكواخ تيكجدة',
     region: 'البويرة',
-    description: 'إقامة جبلية وأجواء مناسبة للراحة والتخييم.',
+    description: 'إقامة جبلية وأجواء مناسبة للراحة.',
     category: 'الأكواخ',
     searchName: 'أكواخ تيكجدة البويرة الجزائر',
   ),
@@ -1382,13 +1800,22 @@ Future<void> openGoogleMaps(String place) async {
     'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(place)}',
   );
 
-  await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!await launchUrl(
+    uri,
+    mode: LaunchMode.externalApplication,
+  )) {
+    throw Exception('تعذر فتح Google Maps');
+  }
 }
+
+// ==========================================
+// 22. شاشة الاستكشاف
+// ==========================================
 
 class ExploreScreen extends StatelessWidget {
   const ExploreScreen({super.key});
 
-  final List<String> categories = const [
+  static const categories = [
     'الكل',
     'الغابات',
     'الشواطئ',
@@ -1403,13 +1830,12 @@ class ExploreScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('استكشف الجزائر'),
         backgroundColor: Colors.white,
-        foregroundColor: darkGreen,
       ),
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
           Container(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: [darkGreen, green],
@@ -1420,16 +1846,16 @@ class ExploreScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'اكتشف أماكن جديدة',
+                  'اكتشف أماكن جديدة 🌍',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                SizedBox(height: 7),
+                SizedBox(height: 8),
                 Text(
-                  'غابات، شواطئ، جبال وأماكن للتخييم في الجزائر.',
+                  'غابات وشواطئ وجبال وأماكن للتخييم في الجزائر.',
                   style: TextStyle(color: Colors.white),
                 ),
               ],
@@ -1476,10 +1902,17 @@ class ExploreScreen extends StatelessWidget {
   }
 }
 
+// ==========================================
+// 23. تصنيفات الوجهات
+// ==========================================
+
 class CategoryPlacesScreen extends StatelessWidget {
   final String category;
 
-  const CategoryPlacesScreen({super.key, required this.category});
+  const CategoryPlacesScreen({
+    super.key,
+    required this.category,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1488,11 +1921,7 @@ class CategoryPlacesScreen extends StatelessWidget {
         : destinations.where((d) => d.category == category).toList();
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(category),
-        backgroundColor: Colors.white,
-        foregroundColor: darkGreen,
-      ),
+      appBar: AppBar(title: Text(category)),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: places
@@ -1503,10 +1932,17 @@ class CategoryPlacesScreen extends StatelessWidget {
   }
 }
 
+// ==========================================
+// 24. بطاقة الوجهة
+// ==========================================
+
 class DestinationTile extends StatelessWidget {
   final Destination destination;
 
-  const DestinationTile({super.key, required this.destination});
+  const DestinationTile({
+    super.key,
+    required this.destination,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1526,7 +1962,9 @@ class DestinationTile extends StatelessWidget {
           destination.name,
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
-        subtitle: Text('${destination.region} • ${destination.category}'),
+        subtitle: Text(
+          '${destination.region} • ${destination.category}',
+        ),
         trailing: const Icon(Icons.arrow_forward_ios, size: 16),
         onTap: () {
           Navigator.push(
@@ -1543,6 +1981,10 @@ class DestinationTile extends StatelessWidget {
   }
 }
 
+// ==========================================
+// 25. تفاصيل الوجهة
+// ==========================================
+
 class DestinationDetailsScreen extends StatelessWidget {
   final Destination destination;
 
@@ -1554,11 +1996,7 @@ class DestinationDetailsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(destination.name),
-        backgroundColor: Colors.white,
-        foregroundColor: darkGreen,
-      ),
+      appBar: AppBar(title: Text(destination.name)),
       body: ListView(
         padding: const EdgeInsets.all(18),
         children: [
@@ -1593,7 +2031,15 @@ class DestinationDetailsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 22),
           ElevatedButton.icon(
-            onPressed: () => openGoogleMaps(destination.searchName),
+            onPressed: () async {
+              try {
+                await openGoogleMaps(destination.searchName);
+              } catch (e) {
+                if (context.mounted) {
+                  showAppMessage(context, '$e');
+                }
+              }
+            },
             icon: const Icon(Icons.map),
             label: const Text('افتح الموقع في Google Maps'),
             style: ElevatedButton.styleFrom(
@@ -1607,14 +2053,9 @@ class DestinationDetailsScreen extends StatelessWidget {
     );
   }
 }
-
-// =========================
-// القسم الثالث: بقية وظائف Camplite
-// =========================
-
-// -------------------------
-// إنشاء منشور ورفع الوسائط
-// -------------------------
+// ==========================================
+// 26. إنشاء منشور
+// ==========================================
 
 class CreatePostSheet extends StatefulWidget {
   const CreatePostSheet({super.key});
@@ -1627,102 +2068,78 @@ class _CreatePostSheetState extends State<CreatePostSheet> {
   final captionController = TextEditingController();
   final locationController = TextEditingController();
 
-  File? selectedFile;
+  XFile? selectedFile;
   bool isVideo = false;
   bool uploading = false;
-  double uploadProgress = 0;
-  String aspectRatio = '1:1';
 
   Future<void> _pickImage() async {
     try {
       final file = await MediaService().pickImage();
-      if (file == null) return;
+
+      if (file == null || !mounted) return;
 
       setState(() {
         selectedFile = file;
         isVideo = false;
       });
     } catch (e) {
-      _message('تعذر اختيار الصورة: $e');
+      if (mounted) showAppMessage(context, 'تعذر اختيار الصورة: $e');
     }
   }
 
   Future<void> _pickVideo() async {
     try {
       final file = await MediaService().pickVideo();
-      if (file == null) return;
+
+      if (file == null || !mounted) return;
 
       setState(() {
         selectedFile = file;
         isVideo = true;
       });
     } catch (e) {
-      _message('تعذر اختيار الفيديو: $e');
+      if (mounted) showAppMessage(context, 'تعذر اختيار الفيديو: $e');
     }
-  }
-
-  void _message(String value) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(value)),
-    );
   }
 
   Future<void> _publish() async {
     if (selectedFile == null) {
-      _message('اختر صورة أو فيديو أولاً');
+      showAppMessage(context, 'اختر صورة أو فيديو أولاً');
       return;
     }
 
     final user = FirebaseAuth.instance.currentUser;
+
     if (user == null) {
-      _message('يجب تسجيل الدخول أولاً');
+      showAppMessage(context, 'يجب تسجيل الدخول');
       return;
     }
 
-    if (locationController.text.trim().isEmpty) {
-      _message('أدخل موقع المغامرة');
-      return;
-    }
-
-    setState(() {
-      uploading = true;
-      uploadProgress = 0.1;
-    });
+    setState(() => uploading = true);
 
     try {
       final mediaUrl = await MediaService().uploadMedia(
         selectedFile!,
-        'posts',
+        isVideo ? 'videos' : 'images',
       );
 
-      setState(() => uploadProgress = 0.75);
-
       await PostService().createPost(
-        username: user.displayName ??
-            user.email?.split('@').first ??
-            'مستخدم Camplite',
+        username: currentUserName(user),
+        userPhoto: user.photoURL ?? '',
         location: locationController.text.trim(),
         caption: captionController.text.trim(),
         mediaUrl: mediaUrl,
         mediaType: isVideo ? 'video' : 'image',
-        userPhoto: user.photoURL ?? '',
       );
 
       if (!mounted) return;
+
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تم نشر مغامرتك بنجاح 🌿')),
-      );
+      showAppMessage(context, 'تم نشر مغامرتك بنجاح 🌿');
     } catch (e) {
-      _message('حدث خطأ أثناء النشر: $e');
+      if (mounted) showAppMessage(context, 'تعذر النشر: $e');
     } finally {
-      if (mounted) {
-        setState(() {
-          uploading = false;
-          uploadProgress = 0;
-        });
-      }
+      if (mounted) setState(() => uploading = false);
     }
   }
 
@@ -1743,7 +2160,9 @@ class _CreatePostSheetState extends State<CreatePostSheet> {
         padding: const EdgeInsets.all(18),
         decoration: const BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(24),
+          ),
         ),
         child: SingleChildScrollView(
           child: Column(
@@ -1776,7 +2195,7 @@ class _CreatePostSheetState extends State<CreatePostSheet> {
                     child: OutlinedButton.icon(
                       onPressed: uploading ? null : _pickImage,
                       icon: const Icon(Icons.image),
-                      label: const Text('اختيار صورة'),
+                      label: const Text('صورة'),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1784,69 +2203,51 @@ class _CreatePostSheetState extends State<CreatePostSheet> {
                     child: OutlinedButton.icon(
                       onPressed: uploading ? null : _pickVideo,
                       icon: const Icon(Icons.video_library),
-                      label: const Text('اختيار فيديو'),
+                      label: const Text('فيديو'),
                     ),
                   ),
                 ],
               ),
               if (selectedFile != null) ...[
                 const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: isVideo
-                      ? Container(
-                          height: 170,
-                          color: Colors.black,
-                          child: const Center(
-                            child: Icon(
-                              Icons.play_circle_fill,
-                              size: 65,
-                              color: Colors.white,
-                            ),
-                          ),
-                        )
-                      : Image.file(
-                          selectedFile!,
-                          height: 190,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                        ),
+                if (isVideo)
+                  Container(
+                    height: 170,
+                    width: double.infinity,
+                    color: Colors.black,
+                    child: const Icon(
+                      Icons.play_circle_fill,
+                      size: 65,
+                      color: Colors.white,
+                    ),
+                  )
+                else
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.file(
+                      File(selectedFile!.path),
+                      height: 190,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                TextButton.icon(
+                  onPressed: uploading
+                      ? null
+                      : () {
+                          setState(() => selectedFile = null);
+                        },
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('إزالة الوسائط'),
                 ),
-                const SizedBox(height: 12),
-                if (!isVideo) ...[
-                  const Text(
-                    'نسبة أبعاد الصورة',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 7),
-                  SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(
-                        value: '1:1',
-                        label: Text('مربعة 1:1'),
-                      ),
-                      ButtonSegment(
-                        value: '9:16',
-                        label: Text('عمودية 9:16'),
-                      ),
-                    ],
-                    selected: {aspectRatio},
-                    onSelectionChanged: uploading
-                        ? null
-                        : (value) {
-                            setState(() => aspectRatio = value.first);
-                          },
-                  ),
-                ],
               ],
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               TextField(
                 controller: locationController,
                 decoration: const InputDecoration(
-                  labelText: 'الموقع',
-                  hintText: 'مثال: غابة أكفادو - بجاية',
+                  labelText: 'موقع المغامرة',
+                  hintText: 'غابة أكفادو - بجاية',
                   prefixIcon: Icon(Icons.location_on),
-                  border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1855,25 +2256,22 @@ class _CreatePostSheetState extends State<CreatePostSheet> {
                 maxLines: 3,
                 decoration: const InputDecoration(
                   labelText: 'اكتب وصفاً لمغامرتك',
-                  border: OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 15),
-              if (uploading) ...[
-                LinearProgressIndicator(value: uploadProgress),
-                const SizedBox(height: 8),
-                const Text('جارٍ رفع المنشور...'),
-              ],
+              if (uploading)
+                const LinearProgressIndicator(color: green),
+              const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton.icon(
+                child: FilledButton.icon(
                   onPressed: uploading ? null : _publish,
                   icon: const Icon(Icons.publish),
-                  label: const Text('نشر'),
-                  style: ElevatedButton.styleFrom(
+                  label: Text(uploading ? 'جارٍ النشر...' : 'نشر المغامرة'),
+                  style: FilledButton.styleFrom(
                     backgroundColor: green,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(15),
                   ),
                 ),
               ),
@@ -1885,9 +2283,9 @@ class _CreatePostSheetState extends State<CreatePostSheet> {
   }
 }
 
-// -------------------------
-// المنشورات المحفوظة
-// -------------------------
+// ==========================================
+// 27. المنشورات المحفوظة
+// ==========================================
 
 class SavedScreen extends StatelessWidget {
   const SavedScreen({super.key});
@@ -1899,13 +2297,14 @@ class SavedScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('المحفوظات'),
         backgroundColor: Colors.white,
-        foregroundColor: darkGreen,
       ),
       body: StreamBuilder<List<CampPost>>(
         stream: PostService().getSavedPosts(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return const Center(child: Text('تعذر تحميل المحفوظات'));
+            return const Center(
+              child: Text('تعذر تحميل المحفوظات'),
+            );
           }
 
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -1939,9 +2338,9 @@ class SavedScreen extends StatelessWidget {
   }
 }
 
-// -------------------------
-// Reels
-// -------------------------
+// ==========================================
+// 28. Reels
+// ==========================================
 
 class ReelsScreen extends StatelessWidget {
   const ReelsScreen({super.key});
@@ -1981,7 +2380,7 @@ class ReelsScreen extends StatelessWidget {
             return const Center(
               child: Text(
                 'لا توجد فيديوهات بعد',
-                style: TextStyle(color: Colors.white, fontSize: 17),
+                style: TextStyle(color: Colors.white),
               ),
             );
           }
@@ -2008,15 +2407,15 @@ class ReelsScreen extends StatelessWidget {
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
-                            fontSize: 18,
+                            fontSize: 19,
                           ),
                         ),
-                        const SizedBox(height: 5),
+                        const SizedBox(height: 6),
                         Text(
                           post.caption,
                           style: const TextStyle(color: Colors.white),
                         ),
-                        const SizedBox(height: 5),
+                        const SizedBox(height: 6),
                         Text(
                           '📍 ${post.location}',
                           style: const TextStyle(color: Colors.white70),
@@ -2044,32 +2443,52 @@ class ReelsVideo extends StatefulWidget {
 }
 
 class _ReelsVideoState extends State<ReelsVideo> {
-  late VideoPlayerController controller;
+  VideoPlayerController? controller;
   bool ready = false;
+  bool failed = false;
 
   @override
   void initState() {
     super.initState();
-    controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
-    controller.initialize().then((_) {
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      final video = VideoPlayerController.networkUrl(
+        Uri.parse(widget.url),
+      );
+
+      controller = video;
+
+      await video.initialize();
+
       if (!mounted) return;
-      controller
-        ..setLooping(true)
-        ..setVolume(1)
-        ..play();
-      setState(() => ready = true);
-    }).catchError((_) {});
+
+      await video.setLooping(true);
+      await video.play();
+
+      if (mounted) setState(() => ready = true);
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    }
   }
 
   @override
   void dispose() {
-    controller.dispose();
+    controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!ready) {
+    if (failed) {
+      return const Center(
+        child: Icon(Icons.error, color: Colors.white, size: 45),
+      );
+    }
+
+    if (!ready || controller == null) {
       return const Center(
         child: CircularProgressIndicator(color: Colors.white),
       );
@@ -2078,24 +2497,24 @@ class _ReelsVideoState extends State<ReelsVideo> {
     return GestureDetector(
       onTap: () {
         setState(() {
-          controller.value.isPlaying
-              ? controller.pause()
-              : controller.play();
+          controller!.value.isPlaying
+              ? controller!.pause()
+              : controller!.play();
         });
       },
       child: Center(
         child: AspectRatio(
-          aspectRatio: controller.value.aspectRatio,
-          child: VideoPlayer(controller),
+          aspectRatio: controller!.value.aspectRatio,
+          child: VideoPlayer(controller!),
         ),
       ),
     );
   }
 }
 
-// -------------------------
-// الملف الشخصي
-// -------------------------
+// ==========================================
+// 29. الملف الشخصي
+// ==========================================
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -2104,13 +2523,29 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
 
+    if (user == null) {
+      return const Scaffold(
+        body: Center(child: Text('يجب تسجيل الدخول')),
+      );
+    }
+
     return Scaffold(
       backgroundColor: pageBg,
       appBar: AppBar(
         title: const Text('حسابي'),
         backgroundColor: Colors.white,
-        foregroundColor: darkGreen,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.chat_outlined),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const MessagesScreen(),
+                ),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () async {
@@ -2119,76 +2554,222 @@ class ProfileScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: ListView(
-        children: [
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              children: [
-                CircleAvatar(
-                  radius: 45,
-                  backgroundColor: paleGreen,
-                  backgroundImage: user?.photoURL != null
-                      ? NetworkImage(user!.photoURL!)
-                      : null,
-                  child: user?.photoURL == null
-                      ? const Icon(Icons.person, size: 48, color: green)
-                      : null,
+      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .snapshots(),
+        builder: (context, snapshot) {
+          final data = snapshot.data?.data() ?? {};
+
+          final name = data['name'] ?? currentUserName(user);
+          final photo = data['photoUrl'] ?? user.photoURL ?? '';
+          final bio = data['bio'] ?? '';
+          final location = data['location'] ?? 'الجزائر';
+
+          return ListView(
+            children: [
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  children: [
+                    CircleAvatar(
+                      radius: 48,
+                      backgroundColor: paleGreen,
+                      backgroundImage: photo.isNotEmpty
+                          ? NetworkImage(photo)
+                          : null,
+                      child: photo.isEmpty
+                          ? const Icon(
+                              Icons.person,
+                              size: 50,
+                              color: green,
+                            )
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 21,
+                      ),
+                    ),
+                    Text(
+                      user.email ?? '',
+                      style: const TextStyle(color: Colors.grey),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(bio, textAlign: TextAlign.center),
+                    Text(
+                      '📍 $location',
+                      style: const TextStyle(color: green),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const EditProfileScreen(),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.edit),
+                      label: const Text('تعديل الملف الشخصي'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  user?.displayName ??
-                      user?.email?.split('@').first ??
-                      'مستخدم Camplite',
-                  style: const TextStyle(
+              ),
+              const Padding(
+                padding: EdgeInsets.all(15),
+                child: Text(
+                  'منشوراتي',
+                  style: TextStyle(
+                    fontSize: 19,
                     fontWeight: FontWeight.bold,
-                    fontSize: 21,
                   ),
                 ),
-                Text(
-                  user?.email ?? '',
-                  style: const TextStyle(color: Colors.grey),
-                ),
-                const SizedBox(height: 15),
-                const Text(
-                  'أحب الطبيعة والمغامرات والتخييم في الجزائر 🌿',
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
+              ),
+              StreamBuilder<List<CampPost>>(
+                stream: PostService().getPosts(),
+                builder: (context, postSnapshot) {
+                  if (postSnapshot.connectionState ==
+                      ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(color: green),
+                    );
+                  }
+
+                  final myPosts = (postSnapshot.data ?? [])
+                      .where((post) => post.userId == user.uid)
+                      .toList();
+
+                  if (myPosts.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.all(30),
+                      child: Center(
+                        child: Text('لم تنشر أي مغامرة بعد'),
+                      ),
+                    );
+                  }
+
+                  return Column(
+                    children: myPosts
+                        .map((post) => PostCard(post: post))
+                        .toList(),
+                  );
+                },
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ==========================================
+// 30. تعديل الملف الشخصي
+// ==========================================
+
+class EditProfileScreen extends StatefulWidget {
+  const EditProfileScreen({super.key});
+
+  @override
+  State<EditProfileScreen> createState() => _EditProfileScreenState();
+}
+
+class _EditProfileScreenState extends State<EditProfileScreen> {
+  final name = TextEditingController();
+  final bio = TextEditingController();
+  final location = TextEditingController();
+
+  bool loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    final data = await UserService().getUser(user.uid);
+
+    if (!mounted || data == null) return;
+
+    name.text = data['name'] ?? currentUserName(user);
+    bio.text = data['bio'] ?? '';
+    location.text = data['location'] ?? 'الجزائر';
+
+    setState(() {});
+  }
+
+  Future<void> _save() async {
+    if (name.text.trim().isEmpty) {
+      showAppMessage(context, 'أدخل اسمك');
+      return;
+    }
+
+    setState(() => loading = true);
+
+    try {
+      await UserService().updateProfile(
+        name: name.text,
+        bio: bio.text,
+        location: location.text,
+      );
+
+      if (!mounted) return;
+
+      Navigator.pop(context);
+      showAppMessage(context, 'تم تحديث الملف الشخصي');
+    } catch (e) {
+      if (mounted) showAppMessage(context, '$e');
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    name.dispose();
+    bio.dispose();
+    location.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('تعديل الملف الشخصي')),
+      body: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          TextField(
+            controller: name,
+            decoration: const InputDecoration(labelText: 'الاسم'),
           ),
-          const Padding(
-            padding: EdgeInsets.all(15),
-            child: Text(
-              'منشوراتي',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-            ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: bio,
+            maxLines: 3,
+            decoration: const InputDecoration(labelText: 'نبذة عنك'),
           ),
-          StreamBuilder<List<CampPost>>(
-            stream: PostService().getPosts(),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(
-                  child: CircularProgressIndicator(color: green),
-                );
-              }
-
-              final myPosts = (snapshot.data ?? [])
-                  .where((post) => post.userId == user?.uid)
-                  .toList();
-
-              if (myPosts.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.all(30),
-                  child: Center(child: Text('لم تنشر أي مغامرة بعد')),
-                );
-              }
-
-              return Column(
-                children: myPosts.map((post) => PostCard(post: post)).toList(),
-              );
-            },
+          const SizedBox(height: 12),
+          TextField(
+            controller: location,
+            decoration: const InputDecoration(labelText: 'الموقع'),
+          ),
+          const SizedBox(height: 20),
+          FilledButton(
+            onPressed: loading ? null : _save,
+            style: FilledButton.styleFrom(backgroundColor: green),
+            child: Text(loading ? 'جارٍ الحفظ...' : 'حفظ التغييرات'),
           ),
         ],
       ),
@@ -2196,14 +2777,17 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
-// -------------------------
-// التعليقات
-// -------------------------
+// ==========================================
+// 31. التعليقات
+// ==========================================
 
 class CommentsScreen extends StatefulWidget {
   final CampPost post;
 
-  const CommentsScreen({super.key, required this.post});
+  const CommentsScreen({
+    super.key,
+    required this.post,
+  });
 
   @override
   State<CommentsScreen> createState() => _CommentsScreenState();
@@ -2228,22 +2812,34 @@ class _CommentsScreenState extends State<CommentsScreen> {
     setState(() => sending = true);
 
     try {
-      await commentsRef.add({
-        'text': text,
-        'userId': user.uid,
-        'username': user.displayName ??
-            user.email?.split('@').first ??
-            'مستخدم',
-        'createdAt': FieldValue.serverTimestamp(),
+      final postRef = FirebaseFirestore.instance
+          .collection('posts')
+          .doc(widget.post.id);
+
+      await FirebaseFirestore.instance.runTransaction((transaction) async {
+        final post = await transaction.get(postRef);
+
+        if (!post.exists) throw Exception('المنشور غير موجود');
+
+        final count =
+            (post.data()?['comments'] as num?)?.toInt() ?? 0;
+
+        transaction.set(commentsRef.doc(), {
+          'text': text,
+          'userId': user.uid,
+          'username': currentUserName(user),
+          'userPhoto': user.photoURL ?? '',
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+
+        transaction.update(postRef, {
+          'comments': count + 1,
+        });
       });
 
       controller.clear();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر إرسال التعليق: $e')),
-        );
-      }
+      if (mounted) showAppMessage(context, 'تعذر إرسال التعليق: $e');
     } finally {
       if (mounted) setState(() => sending = false);
     }
@@ -2258,20 +2854,17 @@ class _CommentsScreenState extends State<CommentsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('التعليقات'),
-        backgroundColor: Colors.white,
-        foregroundColor: darkGreen,
-      ),
+      appBar: AppBar(title: const Text('التعليقات')),
       body: Column(
         children: [
           Expanded(
             child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
               stream: commentsRef
-                  .orderBy('createdAt', descending: false)
+                  .orderBy('createdAt')
                   .snapshots(),
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                if (snapshot.connectionState ==
+                    ConnectionState.waiting) {
                   return const Center(
                     child: CircularProgressIndicator(color: green),
                   );
@@ -2296,9 +2889,15 @@ class _CommentsScreenState extends State<CommentsScreen> {
                     final data = comments[index].data();
 
                     return ListTile(
-                      leading: const CircleAvatar(
+                      leading: CircleAvatar(
                         backgroundColor: paleGreen,
-                        child: Icon(Icons.person, color: green),
+                        backgroundImage:
+                            (data['userPhoto'] ?? '').toString().isNotEmpty
+                                ? NetworkImage(data['userPhoto'])
+                                : null,
+                        child: (data['userPhoto'] ?? '').toString().isEmpty
+                            ? const Icon(Icons.person, color: green)
+                            : null,
                       ),
                       title: Text(data['username'] ?? 'مستخدم'),
                       subtitle: Text(data['text'] ?? ''),
@@ -2318,7 +2917,6 @@ class _CommentsScreenState extends State<CommentsScreen> {
                       controller: controller,
                       decoration: const InputDecoration(
                         hintText: 'اكتب تعليقاً...',
-                        border: OutlineInputBorder(),
                       ),
                     ),
                   ),
@@ -2335,134 +2933,3 @@ class _CommentsScreenState extends State<CommentsScreen> {
     );
   }
 }
-
-// -------------------------
-// الرسائل والمحادثات
-// -------------------------
-
-class MessagesScreen extends StatelessWidget {
-  const MessagesScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final names = ['سارة', 'ياسين', 'رحّالة', 'مريم'];
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('الرسائل'),
-        backgroundColor: Colors.white,
-        foregroundColor: darkGreen,
-      ),
-      body: ListView.builder(
-        itemCount: names.length,
-        itemBuilder: (context, index) {
-          return ListTile(
-            leading: const CircleAvatar(
-              backgroundColor: paleGreen,
-              child: Icon(Icons.person, color: green),
-            ),
-            title: Text(names[index]),
-            subtitle: const Text('ابدأ محادثة جديدة'),
-            trailing: const Icon(Icons.arrow_forward_ios, size: 15),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ConversationScreen(name: names[index]),
-                ),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-}
-
-class ConversationScreen extends StatefulWidget {
-  final String name;
-
-  const ConversationScreen({super.key, required this.name});
-
-  @override
-  State<ConversationScreen> createState() => _ConversationScreenState();
-}
-
-class _ConversationScreenState extends State<ConversationScreen> {
-  final controller = TextEditingController();
-  final List<String> messages = [];
-
-  void _send() {
-    final value = controller.text.trim();
-    if (value.isEmpty) return;
-
-    setState(() {
-      messages.add(value);
-      controller.clear();
-    });
-  }
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.name),
-        backgroundColor: Colors.white,
-        foregroundColor: darkGreen,
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(12),
-              itemCount: messages.length,
-              itemBuilder: (context, index) {
-                return Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 5),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: paleGreen,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(messages[index]),
-                  ),
-                );
-              },
-            ),
-          ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: controller,
-                      decoration: const InputDecoration(
-                        hintText: 'اكتب رسالة...',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: _send,
-                    icon: const Icon(Icons.send, color: green),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
