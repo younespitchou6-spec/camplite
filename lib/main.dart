@@ -2933,3 +2933,990 @@ class _CommentsScreenState extends State<CommentsScreen> {
     );
   }
 }
+// ==========================================
+// 32. صندوق المحادثات
+// ==========================================
+
+class MessagesScreen extends StatelessWidget {
+  const MessagesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      return const Scaffold(
+        body: Center(child: Text('يجب تسجيل الدخول')),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: pageBg,
+      appBar: AppBar(
+        title: const Text('الرسائل'),
+        backgroundColor: Colors.white,
+        actions: [
+          IconButton(
+            tooltip: 'محادثة جديدة',
+            icon: const Icon(Icons.edit_square),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const NewChatScreen(),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: MessageService().getInbox(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return Center(
+              child: Text('تعذر تحميل المحادثات: ${snapshot.error}'),
+            );
+          }
+
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: CircularProgressIndicator(color: green),
+            );
+          }
+
+          final conversations = snapshot.data?.docs ?? [];
+
+          if (conversations.isEmpty) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.chat_bubble_outline,
+                    size: 65,
+                    color: green,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'لا توجد محادثات بعد',
+                    style: TextStyle(fontSize: 17),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const NewChatScreen(),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.add),
+                    label: const Text('ابدأ محادثة'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: green,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          return ListView.builder(
+            itemCount: conversations.length,
+            itemBuilder: (context, index) {
+              final data = conversations[index].data();
+
+              final participants =
+                  List<String>.from(data['participants'] ?? []);
+
+              final otherId = participants.firstWhere(
+                (id) => id != user.uid,
+                orElse: () => '',
+              );
+
+              if (otherId.isEmpty) {
+                return const SizedBox.shrink();
+              }
+
+              final names = Map<String, dynamic>.from(
+                data['userNames'] ?? {},
+              );
+
+              final photos = Map<String, dynamic>.from(
+                data['userPhotos'] ?? {},
+              );
+
+              final name = names[otherId] ?? 'مستخدم Camplite';
+              final photo = photos[otherId] ?? '';
+
+              final unread =
+                  (data['unread_${user.uid}'] as num?)?.toInt() ?? 0;
+
+              final lastMessage = data['lastMessage'] ?? '';
+
+              return ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 15,
+                  vertical: 5,
+                ),
+                leading: CircleAvatar(
+                  radius: 27,
+                  backgroundColor: paleGreen,
+                  backgroundImage: photo.toString().isNotEmpty
+                      ? NetworkImage(photo)
+                      : null,
+                  child: photo.toString().isEmpty
+                      ? const Icon(Icons.person, color: green)
+                      : null,
+                ),
+                title: Text(
+                  name.toString(),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  lastMessage.toString(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: unread > 0
+                    ? CircleAvatar(
+                        radius: 12,
+                        backgroundColor: green,
+                        child: Text(
+                          '$unread',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                          ),
+                        ),
+                      )
+                    : null,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ChatScreen(
+                        otherUserId: otherId,
+                        otherName: name.toString(),
+                        otherPhoto: photo.toString(),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ==========================================
+// 33. البحث عن مستخدم لبدء محادثة
+// ==========================================
+
+class NewChatScreen extends StatefulWidget {
+  const NewChatScreen({super.key});
+
+  @override
+  State<NewChatScreen> createState() => _NewChatScreenState();
+}
+
+class _NewChatScreenState extends State<NewChatScreen> {
+  final searchController = TextEditingController();
+  String query = '';
+
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('محادثة جديدة')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: TextField(
+              controller: searchController,
+              onChanged: (value) {
+                setState(() => query = value.trim());
+              },
+              decoration: const InputDecoration(
+                hintText: 'ابحث عن اسم المستخدم...',
+                prefixIcon: Icon(Icons.search),
+              ),
+            ),
+          ),
+          Expanded(
+            child: query.isEmpty
+                ? const Center(
+                    child: Text('اكتب اسم المستخدم للبحث'),
+                  )
+                : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                    stream: UserService().searchUsers(query),
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return const Center(
+                          child: Text('تعذر البحث عن المستخدمين'),
+                        );
+                      }
+
+                      if (snapshot.connectionState ==
+                          ConnectionState.waiting) {
+                        return const Center(
+                          child: CircularProgressIndicator(color: green),
+                        );
+                      }
+
+                      final users = (snapshot.data?.docs ?? [])
+                          .where((doc) => doc.id != currentUid)
+                          .toList();
+
+                      if (users.isEmpty) {
+                        return const Center(
+                          child: Text('لم يتم العثور على مستخدم'),
+                        );
+                      }
+
+                      return ListView.builder(
+                        itemCount: users.length,
+                        itemBuilder: (context, index) {
+                          final doc = users[index];
+                          final data = doc.data();
+
+                          final name =
+                              data['name'] ?? 'مستخدم Camplite';
+
+                          final photo = data['photoUrl'] ?? '';
+
+                          return ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: paleGreen,
+                              backgroundImage: photo.toString().isNotEmpty
+                                  ? NetworkImage(photo)
+                                  : null,
+                              child: photo.toString().isEmpty
+                                  ? const Icon(
+                                      Icons.person,
+                                      color: green,
+                                    )
+                                  : null,
+                            ),
+                            title: Text(name),
+                            subtitle: const Text('ابدأ محادثة'),
+                            trailing: const Icon(
+                              Icons.chat_outlined,
+                              color: green,
+                            ),
+                            onTap: () {
+                              Navigator.pushReplacement(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => ChatScreen(
+                                    otherUserId: doc.id,
+                                    otherName: name.toString(),
+                                    otherPhoto: photo.toString(),
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ==========================================
+// 34. شاشة المحادثة
+// ==========================================
+
+class ChatScreen extends StatefulWidget {
+  final String otherUserId;
+  final String otherName;
+  final String otherPhoto;
+
+  const ChatScreen({
+    super.key,
+    required this.otherUserId,
+    required this.otherName,
+    required this.otherPhoto,
+  });
+
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> {
+  final controller = TextEditingController();
+  final recorder = AudioRecorder();
+
+  StreamSubscription<List<ChatMessage>>? messageSubscription;
+
+  bool sending = false;
+  bool recording = false;
+  bool blocked = false;
+  bool checkingBlock = true;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _checkBlock();
+
+    messageSubscription = MessageService()
+        .getMessages(widget.otherUserId)
+        .listen(
+      (_) {
+        MessageService().markDelivered(widget.otherUserId);
+        MessageService().markRead(widget.otherUserId);
+      },
+      onError: (_) {},
+    );
+  }
+
+  Future<void> _checkBlock() async {
+    try {
+      final value = await MessageService().isBlocked(
+        widget.otherUserId,
+      );
+
+      if (mounted) {
+        setState(() {
+          blocked = value;
+          checkingBlock = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => checkingBlock = false);
+    }
+  }
+
+  Future<void> _sendText() async {
+    final value = controller.text.trim();
+
+    if (value.isEmpty || sending || blocked) return;
+
+    setState(() => sending = true);
+
+    try {
+      await MessageService().sendMessage(
+        otherUserId: widget.otherUserId,
+        otherName: widget.otherName,
+        otherPhoto: widget.otherPhoto,
+        type: 'text',
+        text: value,
+      );
+
+      controller.clear();
+    } catch (e) {
+      if (mounted) showAppMessage(context, 'تعذر إرسال الرسالة: $e');
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Future<void> _sendMedia(String type) async {
+    if (blocked || sending) return;
+
+    try {
+      final file = type == 'image'
+          ? await MediaService().pickImage()
+          : await MediaService().pickVideo();
+
+      if (file == null || !mounted) return;
+
+      setState(() => sending = true);
+
+      final chatId = makeChatId(
+        FirebaseAuth.instance.currentUser!.uid,
+        widget.otherUserId,
+      );
+
+      final url = await MediaService().uploadMessageFile(
+        file,
+        chatId,
+        type,
+      );
+
+      await MessageService().sendMessage(
+        otherUserId: widget.otherUserId,
+        otherName: widget.otherName,
+        otherPhoto: widget.otherPhoto,
+        type: type,
+        mediaUrl: url,
+      );
+    } catch (e) {
+      if (mounted) showAppMessage(context, 'تعذر إرسال الوسائط: $e');
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  // بدء التسجيل الصوتي بالضغط على زر الميكروفون
+  Future<void> _startRecording() async {
+    if (blocked || recording || sending) return;
+
+    try {
+      final permitted = await recorder.hasPermission();
+
+      if (!permitted) {
+        if (mounted) {
+          showAppMessage(context, 'يرجى السماح باستخدام الميكروفون');
+        }
+        return;
+      }
+
+      final directory = await getTemporaryDirectory();
+
+      final path =
+          '${directory.path}/camplite_${DateTime.now().millisecondsSinceEpoch}.m4a';
+
+      await recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 128000,
+          sampleRate: 44100,
+        ),
+        path: path,
+      );
+
+      if (mounted) {
+        setState(() => recording = true);
+        showAppMessage(context, 'جارٍ تسجيل الرسالة الصوتية...');
+      }
+    } catch (e) {
+      if (mounted) showAppMessage(context, 'تعذر بدء التسجيل: $e');
+    }
+  }
+
+  // إيقاف التسجيل وإرساله إلى Firebase Storage
+  Future<void> _stopRecording() async {
+    if (!recording) return;
+
+    try {
+      final path = await recorder.stop();
+
+      if (mounted) setState(() => recording = false);
+
+      if (path == null) return;
+
+      final file = XFile(path);
+
+      setState(() => sending = true);
+
+      final chatId = makeChatId(
+        FirebaseAuth.instance.currentUser!.uid,
+        widget.otherUserId,
+      );
+
+      final url = await MediaService().uploadMessageFile(
+        file,
+        chatId,
+        'audio',
+      );
+
+      await MessageService().sendMessage(
+        otherUserId: widget.otherUserId,
+        otherName: widget.otherName,
+        otherPhoto: widget.otherPhoto,
+        type: 'audio',
+        mediaUrl: url,
+      );
+
+      if (mounted) showAppMessage(context, 'تم إرسال الرسالة الصوتية');
+    } catch (e) {
+      if (mounted) showAppMessage(context, 'تعذر إرسال التسجيل: $e');
+    } finally {
+      if (mounted) setState(() {
+        recording = false;
+        sending = false;
+      });
+    }
+  }
+
+  Future<void> _sendLocation() async {
+    if (blocked || sending) return;
+
+    try {
+      setState(() => sending = true);
+
+      final position =
+          await LocationService().getCurrentPosition();
+
+      await MessageService().sendMessage(
+        otherUserId: widget.otherUserId,
+        otherName: widget.otherName,
+        otherPhoto: widget.otherPhoto,
+        type: 'location',
+        latitude: position.latitude,
+        longitude: position.longitude,
+      );
+    } catch (e) {
+      if (mounted) showAppMessage(context, 'تعذر مشاركة الموقع: $e');
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Future<void> _blockOrUnblock() async {
+    try {
+      final service = MessageService();
+
+      if (await service.hasBlocked(widget.otherUserId)) {
+        await service.unblockUser(widget.otherUserId);
+        if (mounted) {
+          setState(() => blocked = false);
+          showAppMessage(context, 'تم إلغاء الحظر');
+        }
+      } else {
+        await service.blockUser(widget.otherUserId);
+        if (mounted) {
+          setState(() => blocked = true);
+          showAppMessage(context, 'تم حظر المستخدم');
+        }
+      }
+    } catch (e) {
+      if (mounted) showAppMessage(context, 'تعذر تنفيذ العملية: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    messageSubscription?.cancel();
+    controller.dispose();
+    recorder.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: pageBg,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        title: Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: paleGreen,
+              backgroundImage: widget.otherPhoto.isNotEmpty
+                  ? NetworkImage(widget.otherPhoto)
+                  : null,
+              child: widget.otherPhoto.isEmpty
+                  ? const Icon(Icons.person, color: green)
+                  : null,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                widget.otherName,
+                style: const TextStyle(fontSize: 17),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          PopupMenuButton<String>(
+            onSelected: (value) {
+              if (value == 'block') _blockOrUnblock();
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'block',
+                child: Text(
+                  blocked ? 'إلغاء الحظر' : 'حظر المستخدم',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (checkingBlock)
+            const LinearProgressIndicator(color: green),
+          if (blocked)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              color: Colors.orange.shade100,
+              child: const Text(
+                'هذه المحادثة محظورة. لا يمكن إرسال الرسائل.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          Expanded(
+            child: StreamBuilder<List<ChatMessage>>(
+              stream: MessageService().getMessages(widget.otherUserId),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(
+                    child: Text('تعذر تحميل الرسائل'),
+                  );
+                }
+
+                if (snapshot.connectionState ==
+                    ConnectionState.waiting) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: green),
+                  );
+                }
+
+                final messages = snapshot.data ?? [];
+
+                if (messages.isEmpty) {
+                  return const Center(
+                    child: Text(
+                      'ابدأ أول محادثة بينكما 🌿',
+                      style: TextStyle(color: Colors.grey),
+                    ),
+                  );
+                }
+
+                return ListView.builder(
+                  reverse: true,
+                  padding: const EdgeInsets.all(12),
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final message = messages[index];
+
+                    return MessageBubble(
+                      message: message,
+                      own: message.senderId ==
+                          FirebaseAuth.instance.currentUser?.uid,
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          if (!blocked)
+            SafeArea(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 8,
+                ),
+                color: Colors.white,
+                child: Column(
+                  children: [
+                    if (recording)
+                      const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Text(
+                          '🔴 جارٍ تسجيل الصوت... اضغط إرسال لإنهاء التسجيل',
+                          style: TextStyle(color: Colors.red),
+                        ),
+                      ),
+                    Row(
+                      children: [
+                        PopupMenuButton<String>(
+                          enabled: !sending && !recording,
+                          icon: const Icon(
+                            Icons.add_circle_outline,
+                            color: green,
+                          ),
+                          onSelected: (value) {
+                            if (value == 'image') _sendMedia('image');
+                            if (value == 'video') _sendMedia('video');
+                            if (value == 'location') _sendLocation();
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: 'image',
+                              child: Text('إرسال صورة'),
+                            ),
+                            PopupMenuItem(
+                              value: 'video',
+                              child: Text('إرسال فيديو'),
+                            ),
+                            PopupMenuItem(
+                              value: 'location',
+                              child: Text('مشاركة الموقع'),
+                            ),
+                          ],
+                        ),
+                        Expanded(
+                          child: TextField(
+                            controller: controller,
+                            enabled: !sending && !recording,
+                            minLines: 1,
+                            maxLines: 4,
+                            decoration: InputDecoration(
+                              hintText: 'اكتب رسالة...',
+                              filled: true,
+                              fillColor: pageBg,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 15,
+                                vertical: 10,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(25),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (controller.text.trim().isEmpty)
+                          IconButton(
+                            onPressed: sending
+                                ? null
+                                : recording
+                                    ? _stopRecording
+                                    : _startRecording,
+                            icon: Icon(
+                              recording ? Icons.stop_circle : Icons.mic,
+                              color: recording ? Colors.red : green,
+                              size: 28,
+                            ),
+                          )
+                        else
+                          IconButton(
+                            onPressed: sending ? null : _sendText,
+                            icon: const Icon(Icons.send, color: green),
+                          ),
+                      ],
+                    ),
+                    if (sending)
+                      const LinearProgressIndicator(color: green),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ==========================================
+// 35. فقاعة الرسالة
+// ==========================================
+
+class MessageBubble extends StatelessWidget {
+  final ChatMessage message;
+  final bool own;
+
+  const MessageBubble({
+    super.key,
+    required this.message,
+    required this.own,
+  });
+
+  String _time() {
+    final date = message.createdAt;
+
+    if (date == null) return '';
+
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+
+    return '$hour:$minute';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = own ? paleGreen : Colors.white;
+
+    return Align(
+      alignment: own ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.of(context).size.width * 0.78,
+        ),
+        margin: const EdgeInsets.symmetric(vertical: 5),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(15),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.04),
+              blurRadius: 3,
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            _content(context),
+            const SizedBox(height: 5),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _time(),
+                  style: const TextStyle(
+                    color: Colors.grey,
+                    fontSize: 10,
+                  ),
+                ),
+                if (own) ...[
+                  const SizedBox(width: 4),
+                  Icon(
+                    message.status == 'read'
+                        ? Icons.done_all
+                        : Icons.done,
+                    size: 15,
+                    color: message.status == 'read'
+                        ? Colors.blue
+                        : Colors.grey,
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context) {
+    switch (message.type) {
+      case 'image':
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.network(
+            message.mediaUrl,
+            width: 220,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => const Icon(Icons.broken_image),
+          ),
+        );
+
+      case 'video':
+        return SizedBox(
+          width: 230,
+          child: NetworkVideoPlayer(url: message.mediaUrl),
+        );
+
+      case 'audio':
+        return AudioMessagePlayer(url: message.mediaUrl);
+
+      case 'location':
+        return Column(
+          children: [
+            const Icon(
+              Icons.location_on,
+              color: green,
+              size: 35,
+            ),
+            const Text('موقع جغرافي'),
+            TextButton.icon(
+              onPressed: () async {
+                if (message.latitude == null ||
+                    message.longitude == null) {
+                  return;
+                }
+
+                final uri = Uri.parse(
+                  'https://www.google.com/maps/search/?api=1&query=${message.latitude},${message.longitude}',
+                );
+
+                await launchUrl(
+                  uri,
+                  mode: LaunchMode.externalApplication,
+                );
+              },
+              icon: const Icon(Icons.map),
+              label: const Text('فتح الموقع'),
+            ),
+          ],
+        );
+
+      default:
+        return Text(
+          message.text,
+          style: const TextStyle(fontSize: 15),
+        );
+    }
+  }
+}
+
+// ==========================================
+// 36. مشغل الرسالة الصوتية
+// ==========================================
+
+class AudioMessagePlayer extends StatefulWidget {
+  final String url;
+
+  const AudioMessagePlayer({
+    super.key,
+    required this.url,
+  });
+
+  @override
+  State<AudioMessagePlayer> createState() =>
+      _AudioMessagePlayerState();
+}
+
+class _AudioMessagePlayerState extends State<AudioMessagePlayer> {
+  final player = AudioPlayer();
+  bool playing = false;
+  bool failed = false;
+
+  Future<void> _toggle() async {
+    try {
+      if (playing) {
+        await player.pause();
+        if (mounted) setState(() => playing = false);
+      } else {
+        await player.play(UrlSource(widget.url));
+        if (mounted) setState(() => playing = true);
+      }
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+
+    player.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => playing = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    player.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (failed) {
+      return const Text('تعذر تشغيل التسجيل الصوتي');
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          onPressed: _toggle,
+          icon: Icon(
+            playing ? Icons.pause_circle : Icons.play_circle,
+            color: green,
+            size: 35,
+          ),
+        ),
+        const Text('رسالة صوتية'),
+      ],
+    );
+  }
+}
