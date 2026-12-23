@@ -53,8 +53,42 @@ class CampliteApp extends StatelessWidget {
         child: child ?? const SizedBox.shrink(),
       ),
       
-    );home: const SplashScreen(),
+class CampliteApp extends StatelessWidget {
+  const CampliteApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Camplite',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: green),
+        scaffoldBackgroundColor: pageBg,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: pageBg,
+          foregroundColor: darkGreen,
+          centerTitle: false,
+          elevation: 0,
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(15),
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+      home: const SplashScreen(),
+      builder: (context, child) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: child ?? const SizedBox.shrink(),
+      ),
+    );
   }
+}
+
 }
 
 class SplashScreen extends StatefulWidget {
