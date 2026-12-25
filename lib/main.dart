@@ -13,6 +13,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:url_launcher/url_launcher.dart' as url_launcher;
 import 'package:record/record.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:geolocator/geolocator.dart';
@@ -3827,9 +3828,9 @@ class MessageBubble extends StatelessWidget {
                   'https://www.google.com/maps/search/?api=1&query=${message.latitude},${message.longitude}',
                 );
 
-                await launchUrl(
+                await url_launcher.launchUrl(
                   uri,
-                  mode: LaunchMode.externalApplication,
+                  mode: url_launcher.LaunchMode.externalApplication,
                 );
               },
               icon: const Icon(Icons.map),
